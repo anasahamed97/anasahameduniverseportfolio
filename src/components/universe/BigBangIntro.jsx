@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { SkipForward } from 'lucide-react'
+import { SkipForward, Volume2 } from 'lucide-react'
 
 const TOTAL_DURATION = 7.4 // seconds
 const BANG_TIME = 3.8
@@ -16,7 +16,7 @@ function easeInOutCubic(t) {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
 }
 
-export default function BigBangIntro({ reducedMotion, onComplete }) {
+export default function BigBangIntro({ reducedMotion, soundEnabled, onEnableSound, onComplete }) {
   const canvasRef = useRef(null)
   const [phaseTextVisible, setPhaseTextVisible] = useState(false)
   const [overlayOpacity, setOverlayOpacity] = useState(1)
@@ -238,15 +238,28 @@ export default function BigBangIntro({ reducedMotion, onComplete }) {
         <h2 className="bigbang-title">WELCOME TO ANAS AHAMED&apos;S UNIVERSE</h2>
       </div>
 
-      <button
-        type="button"
-        className="bigbang-skip-btn"
-        onClick={finish}
-        aria-label="Skip introduction"
-      >
-        <SkipForward size={14} />
-        <span>Skip Intro</span>
-      </button>
+      <div className="bigbang-controls">
+        {!soundEnabled && onEnableSound && (
+          <button
+            type="button"
+            className="bigbang-skip-btn"
+            onClick={onEnableSound}
+            aria-label="Enable sound"
+          >
+            <Volume2 size={14} />
+            <span>Enable Sound</span>
+          </button>
+        )}
+        <button
+          type="button"
+          className="bigbang-skip-btn"
+          onClick={finish}
+          aria-label="Skip introduction"
+        >
+          <SkipForward size={14} />
+          <span>Skip Intro</span>
+        </button>
+      </div>
     </div>
   )
 }

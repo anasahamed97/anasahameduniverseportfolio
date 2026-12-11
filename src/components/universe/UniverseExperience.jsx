@@ -10,7 +10,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react'
-import { NAV_ITEMS, PROFILE, PROJECTS } from '../../data/portfolioData'
+import { getProjectsForSkill, NAV_ITEMS, PROFILE, PROJECTS } from '../../data/portfolioData'
 import { useIsCompactViewport, usePrefersReducedMotion } from '../../utils/environment'
 import { soundEngine } from '../../utils/soundEngine'
 import UniverseCanvas from './UniverseCanvas'
@@ -38,6 +38,8 @@ export default function UniverseExperience({ onSwitchToRecruiter }) {
   const [introPhase, setIntroPhase] = useState(getInitialIntroPhase)
   const [activePanel, setActivePanel] = useState(null)
   const [selectedProjectId, setSelectedProjectId] = useState(null)
+  const [selectedSkill, setSelectedSkill] = useState(null)
+  const [selectedMilestoneIndex, setSelectedMilestoneIndex] = useState(null)
   const [focusTarget, setFocusTarget] = useState('overview')
   const [resetNonce, setResetNonce] = useState(0)
 
@@ -69,6 +71,16 @@ export default function UniverseExperience({ onSwitchToRecruiter }) {
   const selectedProject = useMemo(
     () => PROJECTS.find((p) => p.id === selectedProjectId) || null,
     [selectedProjectId]
+  )
+
+  const highlightedProjects = useMemo(
+    () => getProjectsForSkill(selectedSkill),
+    [selectedSkill]
+  )
+
+  const highlightedProjectIds = useMemo(
+    () => highlightedProjects.map((p) => p.id),
+    [highlightedProjects]
   )
 
   const handleIntroComplete = useCallback(() => {
@@ -113,6 +125,8 @@ export default function UniverseExperience({ onSwitchToRecruiter }) {
     soundEngine.playNavTone()
     setActivePanel(null)
     setSelectedProjectId(null)
+    setSelectedSkill(null)
+    setSelectedMilestoneIndex(null)
     setFocusTarget('overview')
     setResetNonce((n) => n + 1)
   }, [])
@@ -120,6 +134,8 @@ export default function UniverseExperience({ onSwitchToRecruiter }) {
   const handleSelectBlackHole = useCallback(() => {
     soundEngine.playBlackHole(true)
     setSelectedProjectId(null)
+    setSelectedSkill(null)
+    setSelectedMilestoneIndex(null)
     setActivePanel('blackhole')
     setFocusTarget('blackhole')
     setMobileMenuOpen(false)
@@ -129,9 +145,29 @@ export default function UniverseExperience({ onSwitchToRecruiter }) {
     const idx = PROJECTS.findIndex((p) => p.id === project.id)
     soundEngine.playStarChime(idx >= 0 ? idx : 0, true)
     setSelectedProjectId(project.id)
+    setSelectedSkill(null)
     setActivePanel('project')
     setFocusTarget(project.id)
     setHoveredStar(null)
+    setMobileMenuOpen(false)
+  }, [])
+
+  const handleSelectSkill = useCallback((skill) => {
+    soundEngine.playSkillTone()
+    setSelectedProjectId(null)
+    setActivePanel('skills')
+    setSelectedSkill((prev) => (prev === skill ? null : skill))
+    setFocusTarget('skills')
+    setMobileMenuOpen(false)
+  }, [])
+
+  const handleSelectMilestone = useCallback((idx) => {
+    soundEngine.playNavTone()
+    setSelectedProjectId(null)
+    setSelectedSkill(null)
+    setActivePanel('journey')
+    setSelectedMilestoneIndex(idx)
+    setFocusTarget('journey')
     setMobileMenuOpen(false)
   }, [])
 
@@ -143,13 +179,33 @@ export default function UniverseExperience({ onSwitchToRecruiter }) {
         return
       }
       soundEngine.playNavTone()
+      setSelectedProjectId(null)
       if (navId === 'projects') {
-        setSelectedProjectId(null)
+        setSelectedSkill(null)
+        setSelectedMilestoneIndex(null)
         setActivePanel('projects')
         setFocusTarget('overview')
         return
       }
-      setSelectedProjectId(null)
+      if (navId === 'skills') {
+        setSelectedMilestoneIndex(null)
+        setActivePanel('skills')
+        setFocusTarget('skills')
+        return
+      }
+      if (navId === 'journey') {
+        setSelectedSkill(null)
+        setActivePanel('journey')
+        setFocusTarget('journey')
+        return
+      }
+      if (navId === 'contact') {
+        setSelectedSkill(null)
+        setSelectedMilestoneIndex(null)
+        setActivePanel('contact')
+        setFocusTarget('contact')
+        return
+      }
       setActivePanel(navId)
     },
     [handleSelectBlackHole]
@@ -177,6 +233,8 @@ export default function UniverseExperience({ onSwitchToRecruiter }) {
     soundEngine.playNavTone()
     setActivePanel(null)
     setSelectedProjectId(null)
+    setSelectedSkill(null)
+    setSelectedMilestoneIndex(null)
     setFocusTarget('overview')
   }, [])
 
@@ -310,6 +368,10 @@ export default function UniverseExperience({ onSwitchToRecruiter }) {
         <UniverseCanvas
           projects={PROJECTS}
           selectedId={activePanel === 'blackhole' ? 'blackhole' : selectedProjectId}
+          activePanel={activePanel}
+          selectedSkill={selectedSkill}
+          highlightedProjectIds={highlightedProjectIds}
+          selectedMilestoneIndex={selectedMilestoneIndex}
           hoveredStarId={hoveredStar?.id || null}
           hoveredBlackHole={hoveredBlackHole}
           focusTarget={focusTarget}
@@ -326,6 +388,8 @@ export default function UniverseExperience({ onSwitchToRecruiter }) {
           onHoverStar={handleHoverStar}
           hoverTooltipRef={tooltipRef}
           onSelectStar={handleSelectProject}
+          onSelectSkill={handleSelectSkill}
+          onSelectMilestone={handleSelectMilestone}
           onFlightChange={setIsFlying}
           onReady={() => setIsReady(true)}
           onWebGLFailure={() => onSwitchToRecruiter('webgl-fallback')}
@@ -450,6 +514,11 @@ export default function UniverseExperience({ onSwitchToRecruiter }) {
       <UniversePanels
         activePanel={activePanel}
         selectedProject={selectedProject}
+        selectedSkill={selectedSkill}
+        highlightedProjects={highlightedProjects}
+        selectedMilestoneIndex={selectedMilestoneIndex}
+        onSelectSkill={handleSelectSkill}
+        onSelectMilestone={handleSelectMilestone}
         onClose={handleClosePanel}
         onSelectProject={handleSelectProject}
       />
@@ -458,6 +527,12 @@ export default function UniverseExperience({ onSwitchToRecruiter }) {
       {isReady && introPhase === 'playing' && (
         <BigBangIntro
           reducedMotion={reducedMotion}
+          soundEnabled={soundEngine.initialized && !audioPrefs.muted}
+          onEnableSound={() => {
+            soundEngine.init(false)
+            setAudioPrefs(soundEngine.getPrefs())
+            soundEngine.playBigBang()
+          }}
           onComplete={handleIntroComplete}
         />
       )}

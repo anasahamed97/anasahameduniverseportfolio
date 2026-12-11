@@ -1489,3 +1489,40 @@ select {
     animation: none;
   }
 }
+
+
+/* Stage 3: BigBang controls row & Interactive Skill/Milestone states */
+.bigbang-controls {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bigbang-controls .bigbang-skip-btn {
+  position: static;
+}
+
+.chip-btn {
+  cursor: pointer;
+  transition: border-color 0.18s ease, background 0.18s ease, color 0.18s ease;
+}
+
+.chip-btn:hover {
+  border-color: rgba(125, 211, 252, 0.55);
+  color: #f8fafc;
+}
+
+.chip-btn.active {
+  background: rgba(251, 191, 36, 0.18);
+  border-color: rgba(251, 191, 36, 0.65);
+  color: #fef3c7;
+}
+
+.panel-card.highlighted {
+  border-color: rgba(251, 191, 36, 0.48);
+  background: rgba(251, 191, 36, 0.05);
+}

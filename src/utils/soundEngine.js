@@ -1,12 +1,12 @@
 // Shared Web Audio API synthesizer for Anas Ahamed: The Universe
 // Zero external audio files — 100% procedural Web Audio synthesis.
 
-const STORAGE_KEY = 'universe_audio_prefs_v1'
+const STORAGE_KEY = 'universe_audio_prefs_v2'
 
 const DEFAULT_PREFS = {
   muted: false,
-  ambientVolume: 0.35,
-  sfxVolume: 0.55,
+  ambientVolume: 0.55,
+  sfxVolume: 0.85,
 }
 
 // Pentatonic / Lydian cosmic frequencies for the 7 project stars
@@ -117,10 +117,10 @@ class SoundEngine {
     this.masterGain.gain.setTargetAtTime(targetMaster, now, 0.08)
 
     this.ambientGain.gain.cancelScheduledValues(now)
-    this.ambientGain.gain.setTargetAtTime(this.prefs.ambientVolume * 0.22, now, 0.12)
+    this.ambientGain.gain.setTargetAtTime(this.prefs.ambientVolume * 0.42, now, 0.12)
 
     this.sfxGain.gain.cancelScheduledValues(now)
-    this.sfxGain.gain.setTargetAtTime(this.prefs.sfxVolume * 0.65, now, 0.05)
+    this.sfxGain.gain.setTargetAtTime(this.prefs.sfxVolume * 0.95, now, 0.05)
   }
 
   handleVisibilityChange() {
@@ -236,10 +236,10 @@ class SoundEngine {
     const buildOsc = ctx.createOscillator()
     const buildGain = ctx.createGain()
     buildOsc.type = 'sine'
-    buildOsc.frequency.setValueAtTime(34, now)
-    buildOsc.frequency.exponentialRampToValueAtTime(118, now + 3.75)
+    buildOsc.frequency.setValueAtTime(36, now)
+    buildOsc.frequency.exponentialRampToValueAtTime(135, now + 3.75)
     buildGain.gain.setValueAtTime(0.001, now)
-    buildGain.gain.exponentialRampToValueAtTime(0.32, now + 3.6)
+    buildGain.gain.exponentialRampToValueAtTime(0.48, now + 3.6)
     buildGain.gain.exponentialRampToValueAtTime(0.001, now + 3.95)
     buildOsc.connect(buildGain)
     buildGain.connect(this.sfxGain)
@@ -251,18 +251,18 @@ class SoundEngine {
     const subOsc = ctx.createOscillator()
     const subGain = ctx.createGain()
     subOsc.type = 'triangle'
-    subOsc.frequency.setValueAtTime(92, impactTime)
-    subOsc.frequency.exponentialRampToValueAtTime(26, impactTime + 1.6)
+    subOsc.frequency.setValueAtTime(108, impactTime)
+    subOsc.frequency.exponentialRampToValueAtTime(28, impactTime + 1.8)
     subGain.gain.setValueAtTime(0.001, impactTime)
-    subGain.gain.linearRampToValueAtTime(0.75, impactTime + 0.04)
-    subGain.gain.exponentialRampToValueAtTime(0.001, impactTime + 2.4)
+    subGain.gain.linearRampToValueAtTime(0.95, impactTime + 0.035)
+    subGain.gain.exponentialRampToValueAtTime(0.001, impactTime + 2.6)
     subOsc.connect(subGain)
     subGain.connect(this.sfxGain)
     subOsc.start(impactTime)
-    subOsc.stop(impactTime + 2.5)
+    subOsc.stop(impactTime + 2.7)
 
     // 3. Expanding atmospheric wave (filtered noise burst)
-    const bufferSize = Math.floor(ctx.sampleRate * 3.2)
+    const bufferSize = Math.floor(ctx.sampleRate * 3.4)
     const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate)
     const data = noiseBuffer.getChannelData(0)
     for (let i = 0; i < bufferSize; i++) {
@@ -273,20 +273,20 @@ class SoundEngine {
 
     const filter = ctx.createBiquadFilter()
     filter.type = 'lowpass'
-    filter.frequency.setValueAtTime(120, impactTime)
-    filter.frequency.exponentialRampToValueAtTime(1100, impactTime + 0.35)
-    filter.frequency.exponentialRampToValueAtTime(160, impactTime + 3.1)
+    filter.frequency.setValueAtTime(160, impactTime)
+    filter.frequency.exponentialRampToValueAtTime(1800, impactTime + 0.32)
+    filter.frequency.exponentialRampToValueAtTime(190, impactTime + 3.3)
 
     const waveGain = ctx.createGain()
     waveGain.gain.setValueAtTime(0.001, impactTime)
-    waveGain.gain.linearRampToValueAtTime(0.38, impactTime + 0.08)
-    waveGain.gain.exponentialRampToValueAtTime(0.001, impactTime + 3.1)
+    waveGain.gain.linearRampToValueAtTime(0.58, impactTime + 0.06)
+    waveGain.gain.exponentialRampToValueAtTime(0.001, impactTime + 3.3)
 
     noise.connect(filter)
     filter.connect(waveGain)
     waveGain.connect(this.sfxGain)
     noise.start(impactTime)
-    noise.stop(impactTime + 3.2)
+    noise.stop(impactTime + 3.4)
   }
 
   // Black hole: deep gravitational rumble & subtle resonance
@@ -310,7 +310,7 @@ class SoundEngine {
     filter.frequency.setValueAtTime(220, now)
     filter.frequency.exponentialRampToValueAtTime(95, now + (isSelect ? 1.4 : 0.7))
 
-    const peak = isSelect ? 0.36 : 0.16
+    const peak = isSelect ? 0.48 : 0.26
     const dur = isSelect ? 1.45 : 0.75
     gain.gain.setValueAtTime(0.001, now)
     gain.gain.linearRampToValueAtTime(peak, now + 0.08)
@@ -348,7 +348,7 @@ class SoundEngine {
     const overtoneGain = ctx.createGain()
     overtoneGain.gain.setValueAtTime(0.18, now)
 
-    const peak = isSelect ? 0.22 : 0.11
+    const peak = isSelect ? 0.34 : 0.20
     const dur = isSelect ? 1.15 : 0.65
 
     gain.gain.setValueAtTime(0.001, now)
@@ -379,7 +379,7 @@ class SoundEngine {
     osc.frequency.exponentialRampToValueAtTime(880, now + 0.14)
 
     gain.gain.setValueAtTime(0.001, now)
-    gain.gain.linearRampToValueAtTime(0.12, now + 0.015)
+    gain.gain.linearRampToValueAtTime(0.22, now + 0.015)
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22)
 
     osc.connect(gain)
@@ -401,7 +401,7 @@ class SoundEngine {
     osc.frequency.exponentialRampToValueAtTime(460, now + 0.08)
 
     gain.gain.setValueAtTime(0.001, now)
-    gain.gain.linearRampToValueAtTime(0.09, now + 0.012)
+    gain.gain.linearRampToValueAtTime(0.18, now + 0.012)
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14)
 
     osc.connect(gain)

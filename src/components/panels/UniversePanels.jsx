@@ -19,6 +19,11 @@ import {
 export default function UniversePanels({
   activePanel,
   selectedProject,
+  selectedSkill,
+  highlightedProjects,
+  selectedMilestoneIndex,
+  onSelectSkill,
+  onSelectMilestone,
   onClose,
   onSelectProject,
 }) {
@@ -284,16 +289,54 @@ export default function UniversePanels({
         {activePanel === 'skills' && (
           <div className="panel-stack">
             <p className="panel-muted">
-              Verified technical skills from implemented and active projects. (3D skill constellations arrive in Stage 3.)
+              Select any skill below or click a constellation star in 3D to illuminate the projects that use it.
             </p>
+            {selectedSkill && (
+              <section className="panel-card highlighted">
+                <p className="panel-eyebrow">SELECTED SKILL</p>
+                <h3>{selectedSkill}</h3>
+                {highlightedProjects && highlightedProjects.length > 0 ? (
+                  <div className="project-selector-list">
+                    {highlightedProjects.map((project) => (
+                      <button
+                        key={project.id}
+                        type="button"
+                        className="project-selector-item"
+                        onClick={() => onSelectProject(project)}
+                      >
+                        <span
+                          className="star-swatch"
+                          style={{ background: project.visual.palette.primary }}
+                          aria-hidden="true"
+                        />
+                        <span className="project-selector-text">
+                          <strong>{project.name}</strong>
+                          <span>{project.status} · {project.category}</span>
+                        </span>
+                        <ArrowUpRight size={16} />
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="panel-muted">
+                    Core engineering skill applied across coursework and development workflows.
+                  </p>
+                )}
+              </section>
+            )}
             {SKILL_CATEGORIES.map((category) => (
               <section key={category.id} className="panel-card">
                 <h3>{category.name}</h3>
                 <div className="chip-row">
                   {category.items.map((skill) => (
-                    <span key={skill} className="chip">
+                    <button
+                      key={skill}
+                      type="button"
+                      className={`chip chip-btn ${selectedSkill === skill ? 'active' : ''}`}
+                      onClick={() => onSelectSkill && onSelectSkill(skill)}
+                    >
                       {skill}
-                    </span>
+                    </button>
                   ))}
                 </div>
               </section>
@@ -304,10 +347,15 @@ export default function UniversePanels({
         {activePanel === 'journey' && (
           <div className="panel-stack">
             <p className="panel-muted">
-              Academic and engineering milestones. (3D cosmic pathway arrives in Stage 3.)
+              Academic and engineering milestones along the cosmic pathway. Click a milestone or 3D node to focus it.
             </p>
-            {JOURNEY_MILESTONES.map((milestone) => (
-              <section key={milestone.event} className="panel-card">
+            {JOURNEY_MILESTONES.map((milestone, idx) => (
+              <section
+                key={milestone.event}
+                className={`panel-card ${selectedMilestoneIndex === idx ? 'highlighted' : ''}`}
+                onClick={() => onSelectMilestone && onSelectMilestone(idx)}
+                style={{ cursor: 'pointer' }}
+              >
                 <p className="panel-eyebrow">{milestone.date}</p>
                 <h3>{milestone.event}</h3>
                 <p>{milestone.explanation}</p>
@@ -315,7 +363,8 @@ export default function UniversePanels({
                   <button
                     type="button"
                     className="inline-link-btn"
-                    onClick={() => {
+                    onClick={(e) => {
+                      e.stopPropagation()
                       const target = PROJECTS.find((p) => p.id === milestone.relatedProject)
                       if (target) onSelectProject(target)
                     }}
@@ -330,8 +379,9 @@ export default function UniversePanels({
 
         {activePanel === 'contact' && (
           <div className="panel-stack">
-            <section className="panel-card">
-              <h3>An idea worth building? Let&apos;s connect.</h3>
+            <section className="panel-card highlighted">
+              <p className="panel-eyebrow">COSMIC HORIZON</p>
+              <h3>AN IDEA WORTH BUILDING? LET&apos;S CONNECT.</h3>
               <p>
                 Open to AI Engineer, Machine Learning, and Generative AI internship opportunities as well as collaborative engineering projects.
               </p>

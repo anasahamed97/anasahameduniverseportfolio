@@ -139,6 +139,8 @@ export default function ProjectStar({
   reducedMotion,
   isSelected,
   isHovered,
+  isSkillHighlighted,
+  hasActiveSkillFilter,
   starPositionsRef,
   hoverTooltipRef,
   onHover,
@@ -305,11 +307,13 @@ export default function ProjectStar({
 
     const t = reducedMotion ? 0 : state.clock.elapsedTime
     coreMat.uniforms.uTime.value = t
-    const targetCoreIntensity = isSelected
-      ? profile.baseIntensity * 1.28
-      : isHovered
-      ? profile.baseIntensity * 1.15
-      : profile.baseIntensity
+    const skillMult = hasActiveSkillFilter ? (isSkillHighlighted ? 1.45 : 0.42) : 1.0
+    const targetCoreIntensity =
+      (isSelected
+        ? profile.baseIntensity * 1.28
+        : isHovered
+        ? profile.baseIntensity * 1.15
+        : profile.baseIntensity) * skillMult
     coreMat.uniforms.uIntensity.value = THREE.MathUtils.lerp(
       coreMat.uniforms.uIntensity.value,
       targetCoreIntensity,
@@ -319,7 +323,8 @@ export default function ProjectStar({
     if (coronaRef.current) {
       coronaRef.current.quaternion.copy(camera.quaternion)
       coronaMat.uniforms.uTime.value = t
-      const targetIntensity = isSelected ? 1.22 : isHovered ? 1.08 : project.isFlagship ? 0.92 : 0.74
+      const baseCorona = isSelected ? 1.22 : isHovered ? 1.08 : project.isFlagship ? 0.92 : 0.74
+      const targetIntensity = baseCorona * (hasActiveSkillFilter ? (isSkillHighlighted ? 1.4 : 0.35) : 1.0)
       coronaMat.uniforms.uIntensity.value = THREE.MathUtils.lerp(
         coronaMat.uniforms.uIntensity.value,
         targetIntensity,

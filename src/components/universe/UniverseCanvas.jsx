@@ -5,6 +5,9 @@ import BlackHole from './BlackHole'
 import ProjectStar from './ProjectStar'
 import CameraRig from './CameraRig'
 import PostProcessing from './PostProcessing'
+import SkillConstellations from './SkillConstellations'
+import JourneyPathway from './JourneyPathway'
+import ContactHorizon from './ContactHorizon'
 
 function mulberry32(seed) {
   return function () {
@@ -312,6 +315,10 @@ function AdaptivePerformanceSampler({ qualityMode, qualityTier, onAutoTierChange
 export default function UniverseCanvas({
   projects,
   selectedId,
+  activePanel,
+  selectedSkill,
+  highlightedProjectIds,
+  selectedMilestoneIndex,
   hoveredStarId,
   hoveredBlackHole,
   focusTarget,
@@ -328,6 +335,8 @@ export default function UniverseCanvas({
   onHoverStar,
   hoverTooltipRef,
   onSelectStar,
+  onSelectSkill,
+  onSelectMilestone,
   onFlightChange,
   onReady,
   onWebGLFailure,
@@ -386,12 +395,35 @@ export default function UniverseCanvas({
             reducedMotion={reducedMotion}
             isSelected={selectedId === project.id}
             isHovered={hoveredStarId === project.id}
+            isSkillHighlighted={Boolean(highlightedProjectIds?.includes(project.id))}
+            hasActiveSkillFilter={Boolean(selectedSkill)}
             starPositionsRef={starPositionsRef}
             hoverTooltipRef={hoverTooltipRef}
             onHover={onHoverStar}
             onSelect={onSelectStar}
           />
         ))}
+
+        <SkillConstellations
+          isSkillsActive={activePanel === 'skills'}
+          selectedSkill={selectedSkill}
+          highlightedProjectIds={highlightedProjectIds}
+          starPositionsRef={starPositionsRef}
+          reducedMotion={reducedMotion}
+          onSelectSkill={onSelectSkill}
+        />
+
+        <JourneyPathway
+          isJourneyActive={activePanel === 'journey'}
+          selectedMilestoneIndex={selectedMilestoneIndex}
+          reducedMotion={reducedMotion}
+          onSelectMilestone={onSelectMilestone}
+        />
+
+        <ContactHorizon
+          isContactActive={activePanel === 'contact'}
+          reducedMotion={reducedMotion}
+        />
 
         <CameraRig
           focusTarget={focusTarget}

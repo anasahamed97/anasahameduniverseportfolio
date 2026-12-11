@@ -497,3 +497,42 @@ export const NAV_ITEMS = [
   { id: 'journey', label: 'Journey' },
   { id: 'contact', label: 'Contact' },
 ]
+
+
+const SKILL_MATCH_ALIASES = {
+  'html / css': ['html', 'css'],
+  'nlp (rule-based & semantic)': ['nlp', 'rule-based', 'semantic', 'all-minilm'],
+  'sentence transformers (all-minilm-l6-v2)': ['all-minilm', 'sentence transformer', 'onnx'],
+  'retrieval-augmented generation (rag)': ['rag', 'retrieval-augmented'],
+  'google gemini api': ['gemini'],
+  'multimodal extraction': ['multimodal', 'ocr', 'image'],
+  'prompt & json schema design': ['json', 'prompt', 'schema'],
+  'rest apis': ['fastapi', 'express', 'rest', 'api'],
+  'jwt & bcrypt': ['jwt', 'bcrypt', 'auth'],
+  'pgvector (hnsw)': ['pgvector', 'hnsw'],
+  'row level security (rls)': ['rls', 'row level security'],
+  'computer vision (crop leaf diagnosis — in development)': ['computer vision', 'leaf', 'cnn'],
+  'next.js 14': ['next.js'],
+  'tailwind css': ['tailwind'],
+  'leaflet.js': ['leaflet'],
+}
+
+export function getProjectsForSkill(skillName) {
+  if (!skillName) return []
+  const key = skillName.toLowerCase().trim()
+  const terms = SKILL_MATCH_ALIASES[key] || [key]
+
+  return PROJECTS.filter((project) => {
+    const haystack = [
+      ...(project.technologies || []),
+      ...(project.implementedFeatures || []),
+      ...(project.experimentalFeatures || []),
+      project.whatIBuilt || '',
+      project.shortDescription || '',
+    ]
+      .join(' ')
+      .toLowerCase()
+
+    return terms.some((term) => haystack.includes(term))
+  })
+}

@@ -157,6 +157,39 @@ export default function CameraRig({
       return
     }
 
+    if (focusTarget === 'skills') {
+      startFlight(
+        new THREE.Vector3(0, 3.8, 0),
+        isCompact ? 28 : 23,
+        0.92,
+        -0.45,
+        baseFov + 2.0
+      )
+      return
+    }
+
+    if (focusTarget === 'journey') {
+      startFlight(
+        new THREE.Vector3(0, -3.6, 12.5),
+        isCompact ? 17 : 13.5,
+        1.22,
+        0.18,
+        baseFov
+      )
+      return
+    }
+
+    if (focusTarget === 'contact') {
+      startFlight(
+        new THREE.Vector3(0, -3.5, 0),
+        isCompact ? 29 : 24,
+        1.32,
+        0.85,
+        baseFov + 2.5
+      )
+      return
+    }
+
     // Focusing a specific project star
     const starPos = starPositionsRef.current[focusTarget]
       ? starPositionsRef.current[focusTarget].clone()
