@@ -218,7 +218,11 @@ class AskUniverseEngine {
     }
 
     // 3. Keyword + tag fallback (zero-download, always available)
-    const tokens = tokenize(trimmed)
+    let tokens = tokenize(trimmed)
+    // Handle "Who is Anas?" / "Tell me about Anas" directly
+    if (tokens.length === 0 && /\b(anas|who|about|yourself)\b/i.test(trimmed)) {
+      tokens = ['about']
+    }
     const scored = this.corpus
       .map((p) => ({
         ...p,

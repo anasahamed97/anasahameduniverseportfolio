@@ -1,17 +1,13 @@
 import React, { useState } from 'react'
-import { ArrowUpRight, Cpu, Download, Search, Sparkles, X } from 'lucide-react'
-import {
-  askUniverseEngine,
-  MODEL_DOWNLOAD_LABEL,
-  MODEL_ID,
-} from '../../utils/askUniverseEngine'
+import { ArrowUpRight, Search, Sparkles, X } from 'lucide-react'
+import { askUniverseEngine } from '../../utils/askUniverseEngine'
 
 const SAMPLE_QUESTIONS = [
+  'Tell me about Anas Ahamed.',
   'What is AutoAssist AI?',
   'Tell me about my RAG implementation.',
   'Which projects involve computer vision?',
   'Which project demonstrates my backend development skills?',
-  'What is my experience with databases?',
   'Where is Anas studying?',
 ]
 
@@ -19,24 +15,8 @@ export default function AskUniversePanel({ isOpen, onClose, onSelectProject }) {
   const [query, setQuery] = useState('')
   const [result, setResult] = useState(null)
   const [isQuerying, setIsQuerying] = useState(false)
-  const [modelState, setModelState] = useState(() => askUniverseEngine.getStatus())
-  const [loadProgress, setLoadProgress] = useState(null)
 
   if (!isOpen) return null
-
-  const handleLoadModel = async () => {
-    setModelState({ ...askUniverseEngine.getStatus(), status: 'loading' })
-    setLoadProgress('Initializing runtime…')
-    await askUniverseEngine.loadModel((info) => {
-      if (info?.status === 'progress' && typeof info.progress === 'number') {
-        setLoadProgress(`Downloading ${info.file || 'model'}: ${Math.round(info.progress)}%`)
-      } else if (info?.status === 'ready') {
-        setLoadProgress(null)
-      }
-    })
-    setModelState(askUniverseEngine.getStatus())
-    setLoadProgress(null)
-  }
 
   const runQuery = async (text) => {
     const q = (text ?? query).trim().slice(0, 240)
@@ -60,7 +40,7 @@ export default function AskUniversePanel({ isOpen, onClose, onSelectProject }) {
     <aside className="universe-panel ask-panel" aria-label="Ask the Universe">
       <div className="panel-header">
         <div>
-          <p className="panel-eyebrow">ZERO-COST PORTFOLIO RETRIEVAL</p>
+          <p className="panel-eyebrow">VERIFIED PORTFOLIO ASSISTANT</p>
           <h2>Ask the Universe</h2>
         </div>
         <button
@@ -75,37 +55,9 @@ export default function AskUniversePanel({ isOpen, onClose, onSelectProject }) {
 
       <div className="panel-body">
         <div className="panel-stack">
-          {/* Model Status & Lazy Download Card */}
-          <section className="panel-card">
-            <div className="ask-model-row">
-              <div className="ask-model-info">
-                <span className="ask-model-badge">
-                  <Cpu size={13} />
-                  {modelState.status === 'ready'
-                    ? 'Semantic Model Ready (all-MiniLM-L6-v2)'
-                    : 'Instant Keyword & Tag Retrieval Active'}
-                </span>
-                <p className="panel-muted">
-                  {modelState.status === 'ready'
-                    ? `Running ${MODEL_ID} locally in your browser (384-dim embeddings).`
-                    : `Optional browser semantic search: ${MODEL_ID} — ${MODEL_DOWNLOAD_LABEL}.`}
-                </p>
-              </div>
-              {modelState.status !== 'ready' && (
-                <button
-                  type="button"
-                  className="btn-secondary ask-load-btn"
-                  onClick={handleLoadModel}
-                  disabled={modelState.status === 'loading' || !modelState.supported}
-                >
-                  <Download size={14} />
-                  {modelState.status === 'loading' ? 'Loading…' : 'Load Model (~23 MB)'}
-                </button>
-              )}
-            </div>
-            {loadProgress && <p className="ask-progress-text">{loadProgress}</p>}
-            {modelState.error && <p className="ask-error-text">{modelState.error}</p>}
-          </section>
+          <p className="panel-muted">
+            Ask about Anas Ahamed&apos;s background, education, AI/ML projects, RAG architecture, or technical skills. Answers are grounded strictly in verified portfolio data.
+          </p>
 
           {/* Search Form */}
           <form className="ask-form" onSubmit={handleSubmit}>
@@ -119,7 +71,7 @@ export default function AskUniversePanel({ isOpen, onClose, onSelectProject }) {
               value={query}
               maxLength={240}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Ask about AutoAssist AI, RAG, CV, databases…"
+              placeholder="Ask about Anas, AutoAssist AI, RAG, CV…"
             />
             <button
               type="submit"
@@ -150,7 +102,7 @@ export default function AskUniversePanel({ isOpen, onClose, onSelectProject }) {
             <section className="panel-card highlighted">
               <div className="ask-result-meta">
                 <span className="panel-eyebrow">
-                  <Sparkles size={12} /> Grounded Retrieval ({result.mode})
+                  <Sparkles size={12} /> Grounded Answer
                 </span>
                 <span className="ask-score">
                   Confidence: {Math.round(result.confidence * 100)}%

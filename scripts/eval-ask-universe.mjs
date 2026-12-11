@@ -14,6 +14,7 @@ const TEST_QUESTIONS = [
   { q: 'What is AI Rural Healthcare Navigator?', expectAnswer: true, expectProject: 'rural-health' },
   { q: 'What technologies does FitHub use?', expectAnswer: true, expectProject: 'fithub' },
   { q: 'Tell me about CYBER-QUIZ.', expectAnswer: true, expectProject: 'cyber-quiz' },
+  { q: 'Who is Anas Ahamed and tell me about yourself?', expectAnswer: true },
   { q: 'Where is Anas studying and what is his degree?', expectAnswer: true },
   { q: 'How can I contact Anas Ahamed?', expectAnswer: true },
   { q: 'Which projects use FastAPI or Python?', expectAnswer: true, expectProject: 'autoassist' },

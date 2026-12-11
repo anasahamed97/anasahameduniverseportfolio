@@ -22,10 +22,26 @@ export function buildKnowledgeCorpus() {
   passages.push({
     id: 'profile-about',
     type: 'profile',
-    title: `${PROFILE.name} — Identity & Education`,
+    title: `About ${PROFILE.name}`,
     projectId: null,
-    tags: ['about', 'education', 'college', 'degree', 'bhatkal', 'anjuman', 'ai', 'ml'],
-    text: `${PROFILE.name} is an ${PROFILE.title} (${PROFILE.subtitle}). Education: ${PROFILE.education.degree} at ${PROFILE.education.institution} (${PROFILE.education.status}). ${PROFILE.about}`,
+    tags: [
+      'about',
+      'who',
+      'yourself',
+      'anas',
+      'ahamed',
+      'bio',
+      'background',
+      'introduction',
+      'engineer',
+      'education',
+      'college',
+      'degree',
+      'bhatkal',
+      'anjuman',
+      'internship',
+    ],
+    text: `${PROFILE.name} is an ${PROFILE.title} (${PROFILE.subtitle}). ${PROFILE.headline} ${PROFILE.about} Education: ${PROFILE.education.degree} at ${PROFILE.education.institution} (${PROFILE.education.period} · ${PROFILE.education.status}). ${PROFILE.education.details}`,
   })
 
   passages.push({
