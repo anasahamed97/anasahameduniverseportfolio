@@ -122,6 +122,57 @@ function NebulaDome({ reducedMotion }) {
   return <mesh geometry={geo} material={mat} />
 }
 
+const STARFIELD_VERT = /* glsl */ `
+  attribute float aSize;
+  varying vec3 vColor;
+  varying float vFade;
+
+  void main() {
+    vColor = color;
+    vec3 toStar = position - cameraPosition;
+    float starDist = length(toStar);
+    vec3 rayDir = toStar / max(starDist, 0.0001);
+
+    // Closest approach of the camera-to-star ray to the black hole at (0,0,0)
+    float tClosest = dot(-cameraPosition, rayDir);
+    vec3 warpedPos = position;
+    vFade = 1.0;
+
+    if (tClosest > 0.0 && tClosest < starDist) {
+      vec3 closestPt = cameraPosition + rayDir * tClosest;
+      float b = length(closestPt);
+      float bE = 1.85;
+      if (b < 9.5 && b > 0.001) {
+        float bPrime = 0.5 * (b + sqrt(b * b + 4.0 * bE * bE));
+        float falloff = smoothstep(9.5, 1.5, b);
+        float shift = (bPrime - b) * (starDist / max(tClosest, 0.1)) * falloff;
+        warpedPos += (closestPt / b) * shift;
+        // Subtle magnification near Einstein ring
+        vFade = 1.0 + 0.55 * exp(-pow((b - 1.6) * 0.9, 2.0));
+      }
+    }
+
+    vec4 mvPosition = modelViewMatrix * vec4(warpedPos, 1.0);
+    gl_PointSize = aSize * (280.0 / max(-mvPosition.z, 1.0));
+    gl_Position = projectionMatrix * mvPosition;
+  }
+`
+
+const STARFIELD_FRAG = /* glsl */ `
+  varying vec3 vColor;
+  varying float vFade;
+
+  void main() {
+    vec2 uv = gl_PointCoord - 0.5;
+    float d = length(uv) * 2.0;
+    if (d > 1.0) discard;
+    float core = exp(-d * d * 5.5);
+    gl_FragColor = vec4(vColor * vFade, core * 0.85);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
+`
+
 function BackgroundStarfield({ qualityTier, isCompact }) {
   const count = useMemo(() => {
     const base = qualityTier === 'high' ? 950 : qualityTier === 'medium' ? 550 : 280
@@ -132,9 +183,10 @@ function BackgroundStarfield({ qualityTier, isCompact }) {
     const rand = mulberry32(2026)
     const positions = new Float32Array(count * 3)
     const colors = new Float32Array(count * 3)
+    const sizes = new Float32Array(count)
     const cWhite = new THREE.Color('#e2e8f0')
-    const cCyan = new THREE.Color('#7dd3fc')
-    const cViolet = new THREE.Color('#c4b5fd')
+    const cWarm = new THREE.Color('#fde68a')
+    const cCool = new THREE.Color('#bae6fd')
 
     for (let i = 0; i < count; i++) {
       const r = 26 + rand() * 52
@@ -145,21 +197,24 @@ function BackgroundStarfield({ qualityTier, isCompact }) {
       positions[i * 3 + 2] = r * Math.cos(phi)
 
       const p = rand()
-      const col = p < 0.72 ? cWhite : p < 0.88 ? cCyan : cViolet
+      const col = p < 0.7 ? cWhite : p < 0.86 ? cCool : cWarm
       colors[i * 3] = col.r
       colors[i * 3 + 1] = col.g
       colors[i * 3 + 2] = col.b
+      sizes[i] = 0.7 + rand() * 1.4
     }
 
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.BufferAttribute(positions, 3))
     g.setAttribute('color', new THREE.BufferAttribute(colors, 3))
-    const m = new THREE.PointsMaterial({
-      size: 0.14,
+    g.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1))
+    const m = new THREE.ShaderMaterial({
+      vertexShader: STARFIELD_VERT,
+      fragmentShader: STARFIELD_FRAG,
       vertexColors: true,
       transparent: true,
-      opacity: 0.72,
       depthWrite: false,
+      blending: THREE.AdditiveBlending,
     })
     return { geo: g, mat: m }
   }, [count])
@@ -235,6 +290,7 @@ export default function UniverseCanvas({
   onHoverBlackHole,
   onSelectBlackHole,
   onHoverStar,
+  hoverTooltipRef,
   onSelectStar,
   onReady,
   onWebGLFailure,
@@ -294,6 +350,7 @@ export default function UniverseCanvas({
             isSelected={selectedId === project.id}
             isHovered={hoveredStarId === project.id}
             starPositionsRef={starPositionsRef}
+            hoverTooltipRef={hoverTooltipRef}
             onHover={onHoverStar}
             onSelect={onSelectStar}
           />

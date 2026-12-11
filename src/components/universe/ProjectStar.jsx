@@ -41,6 +41,7 @@ export default function ProjectStar({
   isSelected,
   isHovered,
   starPositionsRef,
+  hoverTooltipRef,
   onHover,
   onSelect,
 }) {
@@ -269,11 +270,14 @@ export default function ProjectStar({
       }
       starPositionsRef.current[project.id].set(x, y, z)
 
-      if (isHovered && onHover) {
+      if (isHovered && hoverTooltipRef?.current) {
         tempVec.set(x, y + starSize * 1.6, z).project(camera)
         const sx = (tempVec.x * 0.5 + 0.5) * size.width
         const sy = (-tempVec.y * 0.5 + 0.5) * size.height
-        onHover(project, { x: sx, y: sy })
+        const clampedX = Math.min(Math.max(sx, 120), window.innerWidth - 160)
+        const clampedY = Math.max(sy - 18, 84)
+        hoverTooltipRef.current.style.left = `${clampedX}px`
+        hoverTooltipRef.current.style.top = `${clampedY}px`
       }
     }
 

@@ -1,34 +1,17 @@
 import React, { useEffect, useMemo, useRef } from 'react'
-import { useFrame, useThree } from '@react-three/fiber'
+import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 
-function mulberry32(seed) {
-  return function () {
-    seed |= 0
-    seed = (seed + 0x6d2b79f5) | 0
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
-
-const ACCRETION_VERT = /* glsl */ `
-  varying vec2 vUv;
-  varying vec3 vLocalPos;
+const BH_VERT = /* glsl */ `
+  varying vec3 vWorldPos;
   void main() {
-    vUv = uv;
-    vLocalPos = position;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    vec4 worldPos = modelMatrix * vec4(position, 1.0);
+    vWorldPos = worldPos.xyz;
+    gl_Position = projectionMatrix * viewMatrix * worldPos;
   }
 `
 
-const ACCRETION_FRAG = /* glsl */ `
-  uniform float uTime;
-  uniform float uHovered;
-  uniform float uSelected;
-  varying vec2 vUv;
-  varying vec3 vLocalPos;
-
+const BH_SHARED_NOISE = /* glsl */ `
   float hash(vec2 p) {
     return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
   }
@@ -49,111 +32,227 @@ const ACCRETION_FRAG = /* glsl */ `
     float a = 0.5;
     for (int i = 0; i < 3; i++) {
       v += a * noise(p);
-      p *= 2.05;
+      p *= 2.04;
       a *= 0.5;
     }
     return v;
   }
-
-  void main() {
-    vec2 centered = vUv - 0.5;
-    float r = length(centered) * 2.0;
-    if (r < 0.30 || r > 1.0) discard;
-
-    float angle = atan(centered.y, centered.x);
-    float swirl = angle + (1.85 / (r + 0.08)) - uTime * 0.48;
-
-    float filaments = fbm(vec2(r * 9.0, swirl * 2.4));
-    float fine = noise(vec2(r * 26.0 - uTime * 0.35, swirl * 5.2));
-    float bands = filaments * 0.68 + fine * 0.32;
-
-    // Subtle relativistic Doppler beaming (approaching side slightly brighter)
-    float doppler = 0.84 + 0.24 * cos(angle - 0.7);
-
-    float photonRing = exp(-pow((r - 0.335) * 22.0, 2.0)) * 1.15;
-    float innerMask = smoothstep(0.30, 0.38, r);
-    float outerMask = 1.0 - smoothstep(0.62, 1.0, r);
-    float alpha = (innerMask * outerMask * (0.36 + bands * 0.64) + photonRing * 0.65) * doppler;
-
-    vec3 cyan = vec3(0.24, 0.78, 0.99);
-    vec3 violet = vec3(0.55, 0.36, 0.96);
-    vec3 gold = vec3(0.98, 0.78, 0.34);
-    vec3 graphite = vec3(0.11, 0.13, 0.20);
-
-    float heat = 1.0 - smoothstep(0.32, 0.82, r);
-    vec3 col = mix(graphite, violet, smoothstep(0.18, 0.72, bands));
-    col = mix(col, cyan, heat * 0.82);
-    col += gold * (pow(heat, 2.4) * (0.38 + bands * 0.45) + photonRing * 0.55);
-    col *= (1.0 + uHovered * 0.24 + uSelected * 0.3) * doppler;
-
-    gl_FragColor = vec4(col, clamp(alpha * 0.86, 0.0, 1.0));
-  }
 `
 
-const LENSING_VERT = /* glsl */ `
-  varying vec3 vNormal;
-  varying vec3 vViewDir;
-  void main() {
-    vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
-    vNormal = normalize(normalMatrix * normal);
-    vViewDir = normalize(-mvPos.xyz);
-    gl_Position = projectionMatrix * mvPos;
-  }
-`
+function buildRaymarchedFragment(maxSteps, stepScale, minStep) {
+  return /* glsl */ `
+    uniform float uTime;
+    uniform float uHovered;
+    uniform float uSelected;
+    varying vec3 vWorldPos;
 
-const LENSING_FRAG = /* glsl */ `
+    ${BH_SHARED_NOISE}
+
+    vec3 sampleDisk(vec3 hitPos, vec3 rayDir, vec3 diskNormal, vec3 diskRight, vec3 diskForward) {
+      float r = length(hitPos);
+      float rInner = 1.52;
+      float rOuter = 4.65;
+      if (r < rInner || r > rOuter) return vec3(0.0);
+
+      float u = dot(hitPos, diskRight);
+      float v = dot(hitPos, diskForward);
+      float angle = atan(v, u);
+      float omega = 1.65 / (pow(r, 1.35) + 0.22);
+      float swirl = angle + omega * (uTime * 0.42 + 3.2);
+
+      float bands = fbm(vec2(r * 3.6, swirl * 2.0)) * 0.68 + noise(vec2(r * 11.5 - uTime * 0.25, swirl * 4.5)) * 0.32;
+      float radialHeat = 1.0 - smoothstep(rInner, rOuter * 0.88, r);
+
+      vec3 deepOrange = vec3(0.86, 0.23, 0.03);
+      vec3 gold = vec3(1.0, 0.74, 0.22);
+      vec3 whiteHot = vec3(1.0, 0.97, 0.90);
+
+      vec3 col = mix(deepOrange, gold, smoothstep(0.08, 0.58, radialHeat + bands * 0.16));
+      col = mix(col, whiteHot, pow(clamp(radialHeat + bands * 0.12, 0.0, 1.0), 2.8));
+
+      // Relativistic Doppler beaming: approaching side clearly brighter
+      vec3 tangent = normalize(cross(diskNormal, hitPos));
+      float dopplerDot = dot(tangent, -rayDir);
+      float doppler = clamp(1.0 + 0.62 * dopplerDot, 0.28, 1.95);
+      float beam = pow(doppler, 2.0);
+      col *= beam;
+      col = mix(col, whiteHot * beam, clamp(dopplerDot * 0.25, 0.0, 0.25));
+
+      return col;
+    }
+
+    float sampleDiskAlpha(vec3 hitPos, vec3 diskRight, vec3 diskForward) {
+      float r = length(hitPos);
+      float rInner = 1.52;
+      float rOuter = 4.65;
+      if (r < rInner || r > rOuter) return 0.0;
+
+      float u = dot(hitPos, diskRight);
+      float v = dot(hitPos, diskForward);
+      float angle = atan(v, u);
+      float omega = 1.65 / (pow(r, 1.35) + 0.22);
+      float swirl = angle + omega * (uTime * 0.42 + 3.2);
+
+      float bands = fbm(vec2(r * 3.6, swirl * 2.0)) * 0.68 + noise(vec2(r * 11.5 - uTime * 0.25, swirl * 4.5)) * 0.32;
+      float innerFade = smoothstep(rInner, rInner + 0.22, r);
+      float outerFade = 1.0 - smoothstep(rOuter - 1.45, rOuter, r);
+      return clamp(innerFade * outerFade * (0.46 + bands * 0.62), 0.0, 0.96);
+    }
+
+    void main() {
+      float rBound = 6.2;
+      float rs = 0.52;
+
+      vec3 ro = cameraPosition;
+      vec3 rd = normalize(vWorldPos - cameraPosition);
+
+      // Advance ray to entry point of bounding sphere if camera is outside
+      float b = dot(ro, rd);
+      float c = dot(ro, ro) - rBound * rBound;
+      float disc = b * b - c;
+      if (disc < 0.0) discard;
+
+      float tStart = max(0.0, -b - sqrt(disc));
+      vec3 pos = ro + rd * tStart;
+      vec3 vel = rd;
+
+      vec3 diskNormal = normalize(vec3(0.08, 1.0, -0.16));
+      vec3 diskRight = normalize(cross(vec3(0.0, 0.0, 1.0), diskNormal));
+      vec3 diskForward = normalize(cross(diskNormal, diskRight));
+
+      vec3 accumColor = vec3(0.0);
+      float transmittance = 1.0;
+      bool hitHorizon = false;
+      float minR = length(pos);
+
+      for (int i = 0; i < ${maxSteps}; i++) {
+        float r = length(pos);
+        minR = min(minR, r);
+
+        if (r < rs) {
+          hitHorizon = true;
+          break;
+        }
+        if (r > rBound + 0.25 && dot(pos, vel) > 0.0) {
+          break;
+        }
+
+        float dt = clamp(r * ${stepScale}, ${minStep}, 0.36);
+
+        // Exact Schwarzschild photon geodesic bending
+        vec3 h = cross(pos, vel);
+        float h2 = dot(h, h);
+        float r2 = r * r;
+        vec3 accel = -1.5 * rs * h2 * pos / (r2 * r2 * r);
+
+        vec3 prevPos = pos;
+        vel = normalize(vel + accel * dt);
+        pos += vel * dt;
+
+        // Check equatorial accretion disk plane crossing
+        float prevSide = dot(prevPos, diskNormal);
+        float currSide = dot(pos, diskNormal);
+        if (prevSide * currSide <= 0.0) {
+          float denom = max(abs(prevSide - currSide), 1e-5);
+          float frac = abs(prevSide) / denom;
+          vec3 hitPos = mix(prevPos, pos, frac);
+
+          float dAlpha = sampleDiskAlpha(hitPos, diskRight, diskForward);
+          if (dAlpha > 0.001) {
+            vec3 dCol = sampleDisk(hitPos, vel, diskNormal, diskRight, diskForward);
+            float boost = 1.32 + uHovered * 0.22 + uSelected * 0.28;
+            accumColor += transmittance * dCol * dAlpha * boost;
+            transmittance *= (1.0 - dAlpha * 0.88);
+            if (transmittance < 0.02) break;
+          }
+        }
+      }
+
+      // Thin bright photon ring around the shadow boundary
+      float photonRing = 0.0;
+      if (!hitHorizon) {
+        photonRing = exp(-pow((minR - 0.81) * 14.5, 2.0)) * 1.55;
+      }
+      vec3 ringCol = vec3(1.0, 0.89, 0.64) * photonRing * (1.0 + uHovered * 0.25 + uSelected * 0.3);
+      accumColor += transmittance * ringCol;
+
+      float alpha = hitHorizon ? 1.0 : clamp(1.0 - transmittance + photonRing * 0.85, 0.0, 1.0);
+      if (alpha < 0.004) discard;
+
+      gl_FragColor = vec4(accumColor, alpha);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }
+  `
+}
+
+const BH_LOW_FRAG = /* glsl */ `
   uniform float uTime;
   uniform float uHovered;
-  varying vec3 vNormal;
-  varying vec3 vViewDir;
+  uniform float uSelected;
+  varying vec3 vWorldPos;
+
+  ${BH_SHARED_NOISE}
 
   void main() {
-    float ndotv = clamp(dot(vNormal, vViewDir), 0.0, 1.0);
-    float fresnel = pow(1.0 - ndotv, 3.2);
-    float thinRing = exp(-pow((ndotv - 0.16) * 11.0, 2.0));
-    float shimmer = 0.88 + 0.12 * sin(uTime * 1.5 + vNormal.x * 5.0 + vNormal.y * 4.0);
+    vec3 ro = cameraPosition;
+    vec3 rd = normalize(vWorldPos - cameraPosition);
 
-    vec3 cyan = vec3(0.28, 0.80, 0.99);
-    vec3 violet = vec3(0.56, 0.40, 0.98);
-    vec3 gold = vec3(0.98, 0.82, 0.46);
+    // Closest approach to origin (impact parameter b)
+    float tClosest = dot(-ro, rd);
+    vec3 closestPt = ro + rd * tClosest;
+    float b = length(closestPt);
 
-    vec3 rimCol = mix(violet, cyan, fresnel);
-    rimCol = mix(rimCol, gold, thinRing * 0.55);
+    float shadowR = 1.35;
+    vec3 diskNormal = normalize(vec3(0.08, 1.0, -0.16));
+    vec3 diskRight = normalize(cross(vec3(0.0, 0.0, 1.0), diskNormal));
+    vec3 diskForward = normalize(cross(diskNormal, diskRight));
 
-    float alpha = (fresnel * 0.55 + thinRing * 0.48) * (0.72 + uHovered * 0.25) * shimmer;
-    gl_FragColor = vec4(rimCol, clamp(alpha, 0.0, 0.95));
-  }
-`
+    // Analytical disk intersection
+    float denom = dot(rd, diskNormal);
+    vec3 accumColor = vec3(0.0);
+    float alpha = 0.0;
 
-const EINSTEIN_VERT = /* glsl */ `
-  varying vec2 vUv;
-  void main() {
-    vUv = uv;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  }
-`
+    if (abs(denom) > 0.001) {
+      float tDisk = -dot(ro, diskNormal) / denom;
+      if (tDisk > 0.0) {
+        vec3 hitPos = ro + rd * tDisk;
+        float r = length(hitPos);
+        if (r > 1.5 && r < 4.5 && (tDisk < tClosest || b > shadowR)) {
+          float angle = atan(dot(hitPos, diskForward), dot(hitPos, diskRight));
+          float swirl = angle + (1.6 / (r + 0.2)) * (uTime * 0.4 + 2.0);
+          float bands = noise(vec2(r * 3.8, swirl * 2.2));
+          float heat = 1.0 - smoothstep(1.5, 4.2, r);
+          vec3 col = mix(vec3(0.86, 0.23, 0.03), vec3(1.0, 0.74, 0.22), heat + bands * 0.15);
+          col = mix(col, vec3(1.0, 0.97, 0.90), pow(heat, 2.6));
 
-const EINSTEIN_FRAG = /* glsl */ `
-  uniform float uTime;
-  uniform float uHovered;
-  varying vec2 vUv;
+          vec3 tangent = normalize(cross(diskNormal, hitPos));
+          float doppler = clamp(1.0 + 0.55 * dot(tangent, -rd), 0.35, 1.8);
+          col *= pow(doppler, 1.8) * (1.2 + uHovered * 0.2);
 
-  void main() {
-    vec2 p = (vUv - 0.5) * 2.0;
-    float r = length(p);
-    // Bent light halo wrapping around the event horizon
-    float arc = exp(-pow((r - 0.54) * 14.0, 2.0));
-    float outerGlow = exp(-pow((r - 0.58) * 5.5, 2.0)) * 0.35;
-    float angle = atan(p.y, p.x);
-    float wave = 0.86 + 0.14 * sin(angle * 3.0 - uTime * 0.9);
+          float mask = smoothstep(1.5, 1.72, r) * (1.0 - smoothstep(3.2, 4.5, r));
+          alpha = clamp(mask * (0.55 + bands * 0.45), 0.0, 0.95);
+          accumColor = col * alpha;
+        }
+      }
+    }
 
-    vec3 cyan = vec3(0.30, 0.82, 0.99);
-    vec3 gold = vec3(0.96, 0.78, 0.38);
-    vec3 col = mix(cyan, gold, 0.32 + 0.25 * sin(angle + uTime * 0.4));
+    // Photon ring + shadow
+    if (b < shadowR) {
+      if (alpha < 0.5) {
+        accumColor = mix(accumColor, vec3(0.0), 1.0 - alpha);
+      }
+      alpha = 1.0;
+    } else {
+      float ring = exp(-pow((b - shadowR * 1.03) * 11.0, 2.0)) * 1.3;
+      accumColor += vec3(1.0, 0.88, 0.62) * ring * (1.0 - alpha * 0.6);
+      alpha = clamp(alpha + ring * 0.8, 0.0, 1.0);
+    }
 
-    float alpha = (arc * 0.62 + outerGlow) * wave * (0.75 + uHovered * 0.25);
-    if (r < 0.44 || r > 0.98) alpha *= 0.0;
-    gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.85));
+    if (alpha < 0.005) discard;
+    gl_FragColor = vec4(accumColor, alpha);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
   }
 `
 
@@ -165,33 +264,21 @@ export default function BlackHole({
   onHover,
   onSelect,
 }) {
-  const { camera } = useThree()
-  const groupRef = useRef()
-  const einsteinRef = useRef()
-  const outerDiskRef = useRef()
-  const particlesRef = useRef()
   const pointerDownRef = useRef(null)
 
-  const particleCount = qualityTier === 'high' ? 540 : qualityTier === 'medium' ? 280 : 120
+  const { bhGeo, bhMat, hitGeo, hitMat } = useMemo(() => {
+    let fragShader
+    if (qualityTier === 'high') {
+      fragShader = buildRaymarchedFragment(80, '0.125', '0.04')
+    } else if (qualityTier === 'medium') {
+      fragShader = buildRaymarchedFragment(46, '0.19', '0.065')
+    } else {
+      fragShader = BH_LOW_FRAG
+    }
 
-  const {
-    accretionMat,
-    lensingMat,
-    einsteinMat,
-    particleGeo,
-    particleMat,
-    coreGeo,
-    coreMat,
-    diskGeo,
-    outerDiskGeo,
-    lensingGeo,
-    einsteinGeo,
-    jetGeo,
-    jetMat,
-  } = useMemo(() => {
-    const aMat = new THREE.ShaderMaterial({
-      vertexShader: ACCRETION_VERT,
-      fragmentShader: ACCRETION_FRAG,
+    const mat = new THREE.ShaderMaterial({
+      vertexShader: BH_VERT,
+      fragmentShader: fragShader,
       uniforms: {
         uTime: { value: 0 },
         uHovered: { value: 0 },
@@ -199,163 +286,44 @@ export default function BlackHole({
       },
       transparent: true,
       depthWrite: false,
-      side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending,
-    })
-
-    const lMat = new THREE.ShaderMaterial({
-      vertexShader: LENSING_VERT,
-      fragmentShader: LENSING_FRAG,
-      uniforms: {
-        uTime: { value: 0 },
-        uHovered: { value: 0 },
-      },
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    })
-
-    const eMat = new THREE.ShaderMaterial({
-      vertexShader: EINSTEIN_VERT,
-      fragmentShader: EINSTEIN_FRAG,
-      uniforms: {
-        uTime: { value: 0 },
-        uHovered: { value: 0 },
-      },
-      transparent: true,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending,
-    })
-
-    const rand = mulberry32(97)
-    const positions = new Float32Array(particleCount * 3)
-    const colors = new Float32Array(particleCount * 3)
-    const c1 = new THREE.Color('#38bdf8')
-    const c2 = new THREE.Color('#a78bfa')
-    const c3 = new THREE.Color('#fbbf24')
-
-    for (let i = 0; i < particleCount; i++) {
-      const r = 1.6 + Math.pow(rand(), 1.45) * 3.5
-      const theta = rand() * Math.PI * 2
-      const y = (rand() - 0.5) * 0.28 * (1 - (r - 1.6) / 3.9)
-      positions[i * 3] = Math.cos(theta) * r
-      positions[i * 3 + 1] = y
-      positions[i * 3 + 2] = Math.sin(theta) * r
-
-      const pick = rand()
-      const col = pick < 0.48 ? c1 : pick < 0.84 ? c2 : c3
-      colors[i * 3] = col.r
-      colors[i * 3 + 1] = col.g
-      colors[i * 3 + 2] = col.b
-    }
-
-    const pGeo = new THREE.BufferGeometry()
-    pGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3))
-    pGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3))
-
-    const pMat = new THREE.PointsMaterial({
-      size: qualityTier === 'low' ? 0.048 : 0.038,
-      vertexColors: true,
-      transparent: true,
-      opacity: 0.78,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    })
-
-    const jGeo = new THREE.ConeGeometry(0.95, 4.6, 24, 1, true)
-    const jMat = new THREE.MeshBasicMaterial({
-      color: '#38bdf8',
-      transparent: true,
-      opacity: 0.045,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
+      depthTest: true,
+      side: THREE.BackSide,
+      blending: THREE.NormalBlending,
     })
 
     return {
-      accretionMat: aMat,
-      lensingMat: lMat,
-      einsteinMat: eMat,
-      particleGeo: pGeo,
-      particleMat: pMat,
-      coreGeo: new THREE.SphereGeometry(1.18, 48, 48),
-      coreMat: new THREE.MeshBasicMaterial({ color: '#010206' }),
-      diskGeo: new THREE.PlaneGeometry(8.6, 8.6),
-      outerDiskGeo: new THREE.RingGeometry(1.42, 4.35, 72),
-      lensingGeo: new THREE.SphereGeometry(1.42, 48, 48),
-      einsteinGeo: new THREE.PlaneGeometry(5.2, 5.2),
-      jetGeo: jGeo,
-      jetMat: jMat,
+      bhGeo: new THREE.SphereGeometry(6.2, 48, 32),
+      bhMat: mat,
+      hitGeo: new THREE.SphereGeometry(2.1, 24, 24),
+      hitMat: new THREE.MeshBasicMaterial({
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+      }),
     }
-  }, [particleCount, qualityTier])
+  }, [qualityTier])
 
   useEffect(() => {
     return () => {
-      accretionMat.dispose()
-      lensingMat.dispose()
-      einsteinMat.dispose()
-      particleGeo.dispose()
-      particleMat.dispose()
-      coreGeo.dispose()
-      coreMat.dispose()
-      diskGeo.dispose()
-      outerDiskGeo.dispose()
-      lensingGeo.dispose()
-      einsteinGeo.dispose()
-      jetGeo.dispose()
-      jetMat.dispose()
+      bhGeo.dispose()
+      bhMat.dispose()
+      hitGeo.dispose()
+      hitMat.dispose()
     }
-  }, [
-    accretionMat,
-    lensingMat,
-    einsteinMat,
-    particleGeo,
-    particleMat,
-    coreGeo,
-    coreMat,
-    diskGeo,
-    outerDiskGeo,
-    lensingGeo,
-    einsteinGeo,
-    jetGeo,
-    jetMat,
-  ])
+  }, [bhGeo, bhMat, hitGeo, hitMat])
 
   useFrame((state, delta) => {
-    const t = reducedMotion ? 0 : state.clock.elapsedTime
-    const hoveredVal = THREE.MathUtils.lerp(
-      accretionMat.uniforms.uHovered.value,
+    bhMat.uniforms.uTime.value = reducedMotion ? 0 : state.clock.elapsedTime
+    bhMat.uniforms.uHovered.value = THREE.MathUtils.lerp(
+      bhMat.uniforms.uHovered.value,
       isHovered ? 1 : 0,
       Math.min(1, delta * 8)
     )
-    accretionMat.uniforms.uTime.value = t
-    accretionMat.uniforms.uHovered.value = hoveredVal
-    accretionMat.uniforms.uSelected.value = THREE.MathUtils.lerp(
-      accretionMat.uniforms.uSelected.value,
+    bhMat.uniforms.uSelected.value = THREE.MathUtils.lerp(
+      bhMat.uniforms.uSelected.value,
       isSelected ? 1 : 0,
       Math.min(1, delta * 8)
     )
-
-    lensingMat.uniforms.uTime.value = t
-    lensingMat.uniforms.uHovered.value = hoveredVal
-
-    einsteinMat.uniforms.uTime.value = t
-    einsteinMat.uniforms.uHovered.value = hoveredVal
-
-    // Billboard Einstein lensing ring toward camera
-    if (einsteinRef.current) {
-      einsteinRef.current.quaternion.copy(camera.quaternion)
-    }
-
-    if (!reducedMotion) {
-      if (particlesRef.current) {
-        particlesRef.current.rotation.y += delta * 0.16
-      }
-      if (outerDiskRef.current) {
-        outerDiskRef.current.rotation.z -= delta * 0.07
-      }
-    }
   })
 
   const handlePointerDown = (e) => {
@@ -374,11 +342,11 @@ export default function BlackHole({
   }
 
   return (
-    <group ref={groupRef} position={[0, 0, 0]}>
-      {/* Event horizon core */}
+    <group position={[0, 0, 0]}>
+      {/* Invisible click/hover hit target */}
       <mesh
-        geometry={coreGeo}
-        material={coreMat}
+        geometry={hitGeo}
+        material={hitMat}
         onPointerOver={(e) => {
           e.stopPropagation()
           document.body.style.cursor = 'pointer'
@@ -392,45 +360,11 @@ export default function BlackHole({
         onPointerUp={handlePointerUp}
       />
 
-      {/* Gravitational lensing / photon rim */}
-      <mesh geometry={lensingGeo} material={lensingMat} />
+      {/* Single ray-marched black hole volume */}
+      <mesh geometry={bhGeo} material={bhMat} renderOrder={2} />
 
-      {/* Camera-facing Einstein lensing halo */}
-      <mesh ref={einsteinRef} geometry={einsteinGeo} material={einsteinMat} />
-
-      {/* Main shader accretion disk */}
-      <mesh
-        geometry={diskGeo}
-        material={accretionMat}
-        rotation={[-Math.PI / 2 + 0.18, 0.08, 0]}
-      />
-
-      {/* Secondary tilted atmospheric ring for depth */}
-      <mesh
-        ref={outerDiskRef}
-        geometry={outerDiskGeo}
-        rotation={[-Math.PI / 2 - 0.12, -0.06, 0]}
-      >
-        <meshBasicMaterial
-          color="#6366f1"
-          transparent
-          opacity={0.085}
-          side={THREE.DoubleSide}
-          depthWrite={false}
-          blending={THREE.AdditiveBlending}
-        />
-      </mesh>
-
-      {/* Subtle polar relativistic jets */}
-      <mesh geometry={jetGeo} material={jetMat} position={[0, 2.8, 0]} rotation={[Math.PI, 0, 0]} />
-      <mesh geometry={jetGeo} material={jetMat} position={[0, -2.8, 0]} />
-
-      {/* Accretion matter particles */}
-      <points ref={particlesRef} geometry={particleGeo} material={particleMat} />
-
-      {/* Subtle volumetric center lighting */}
-      <pointLight color="#38bdf8" intensity={2.6} distance={22} decay={2} />
-      <pointLight color="#8b5cf6" position={[0, 1.8, 0]} intensity={1.3} distance={16} decay={2} />
+      {/* Warm accretion center lighting */}
+      <pointLight color="#fbbf24" intensity={1.8} distance={20} decay={2} />
     </group>
   )
 }

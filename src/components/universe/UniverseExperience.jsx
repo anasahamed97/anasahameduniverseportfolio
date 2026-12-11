@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Briefcase, Compass, Menu, RotateCcw, SlidersHorizontal, X } from 'lucide-react'
 import { NAV_ITEMS, PROFILE, PROJECTS } from '../../data/portfolioData'
 import { useIsCompactViewport, usePrefersReducedMotion } from '../../utils/environment'
@@ -16,8 +16,9 @@ export default function UniverseExperience({ onSwitchToRecruiter }) {
   const [resetNonce, setResetNonce] = useState(0)
 
   const [hoveredStar, setHoveredStar] = useState(null)
-  const [hoverPos, setHoverPos] = useState(null)
   const [hoveredBlackHole, setHoveredBlackHole] = useState(false)
+  const tooltipRef = useRef(null)
+  const initialHoverPosRef = useRef({ x: 0, y: 0 })
 
   const [qualityMode, setQualityMode] = useState('auto')
   const [qualityTier, setQualityTier] = useState(() => (isCompact ? 'medium' : 'high'))
@@ -71,8 +72,10 @@ export default function UniverseExperience({ onSwitchToRecruiter }) {
   )
 
   const handleHoverStar = useCallback((project, pos) => {
+    if (pos) {
+      initialHoverPosRef.current = pos
+    }
     setHoveredStar(project)
-    setHoverPos(pos)
   }, [])
 
   const handleClosePanel = useCallback(() => {
@@ -215,6 +218,7 @@ export default function UniverseExperience({ onSwitchToRecruiter }) {
           onHoverBlackHole={setHoveredBlackHole}
           onSelectBlackHole={handleSelectBlackHole}
           onHoverStar={handleHoverStar}
+          hoverTooltipRef={tooltipRef}
           onSelectStar={handleSelectProject}
           onReady={() => setIsReady(true)}
           onWebGLFailure={() => onSwitchToRecruiter('webgl-fallback')}
@@ -225,12 +229,13 @@ export default function UniverseExperience({ onSwitchToRecruiter }) {
       <div className="universe-vignette" aria-hidden="true" />
 
       {/* Hover Tooltip (Project Star or Black Hole) */}
-      {!isCompact && hoveredStar && hoverPos && (
+      {!isCompact && hoveredStar && (
         <div
+          ref={tooltipRef}
           className="universe-tooltip"
           style={{
-            left: `${Math.min(Math.max(hoverPos.x, 120), window.innerWidth - 160)}px`,
-            top: `${Math.max(hoverPos.y - 18, 84)}px`,
+            left: `${Math.min(Math.max(initialHoverPosRef.current.x, 120), window.innerWidth - 160)}px`,
+            top: `${Math.max(initialHoverPosRef.current.y - 18, 84)}px`,
             borderColor: hoveredStar.visual.palette.primary,
           }}
           role="status"
