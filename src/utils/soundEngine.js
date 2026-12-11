@@ -114,13 +114,13 @@ class SoundEngine {
     const targetMaster = this.prefs.muted || isHidden ? 0 : 1
 
     this.masterGain.gain.cancelScheduledValues(now)
-    this.masterGain.gain.setTargetAtTime(targetMaster, now, 0.08)
+    this.masterGain.gain.setValueAtTime(targetMaster, now)
 
     this.ambientGain.gain.cancelScheduledValues(now)
-    this.ambientGain.gain.setTargetAtTime(this.prefs.ambientVolume * 0.42, now, 0.12)
+    this.ambientGain.gain.setValueAtTime(this.prefs.ambientVolume * 0.42, now)
 
     this.sfxGain.gain.cancelScheduledValues(now)
-    this.sfxGain.gain.setTargetAtTime(this.prefs.sfxVolume * 0.95, now, 0.05)
+    this.sfxGain.gain.setValueAtTime(this.prefs.sfxVolume * 0.95, now)
   }
 
   handleVisibilityChange() {
@@ -166,6 +166,9 @@ class SoundEngine {
   canPlayCue(key, cooldownMs = 140) {
     if (!this.initialized || !this.ctx || this.prefs.muted) return false
     if (typeof document !== 'undefined' && document.hidden) return false
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {})
+    }
     const now = performance.now()
     const prev = this.lastPlayed.get(key) || 0
     if (now - prev < cooldownMs) return false

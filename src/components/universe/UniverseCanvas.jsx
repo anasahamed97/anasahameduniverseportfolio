@@ -338,10 +338,15 @@ export default function UniverseCanvas({
   onSelectSkill,
   onSelectMilestone,
   onFlightChange,
+  starPositionsRef: externalStarPositionsRef,
+  cameraPosRef: externalCameraPosRef,
   onReady,
   onWebGLFailure,
 }) {
-  const starPositionsRef = useRef({})
+  const internalStarPositionsRef = useRef({})
+  const internalCameraPosRef = useRef(new THREE.Vector3(12, 8, 16))
+  const starPositionsRef = externalStarPositionsRef || internalStarPositionsRef
+  const cameraPosRef = externalCameraPosRef || internalCameraPosRef
   const dpr = qualityTier === 'high' ? [1, 2] : qualityTier === 'medium' ? [1, 1.5] : [1, 1]
 
   return (
@@ -432,6 +437,7 @@ export default function UniverseCanvas({
           isCompact={isCompact}
           reducedMotion={reducedMotion}
           starPositionsRef={starPositionsRef}
+          cameraPosRef={cameraPosRef}
           onFlightChange={onFlightChange}
         />
 

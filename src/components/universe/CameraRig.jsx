@@ -15,6 +15,7 @@ export default function CameraRig({
   isCompact,
   reducedMotion,
   starPositionsRef,
+  cameraPosRef,
   onFlightChange,
 }) {
   const { camera, gl } = useThree()
@@ -330,6 +331,9 @@ export default function CameraRig({
   }, [gl, cancelFlight])
 
   useFrame((_, delta) => {
+    if (cameraPosRef) {
+      cameraPosRef.current.copy(camera.position)
+    }
     const flight = flightRef.current
 
     if (flight.active) {

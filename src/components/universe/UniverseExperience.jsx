@@ -3,6 +3,7 @@ import {
   Briefcase,
   Compass,
   Menu,
+  MessageSquare,
   RotateCcw,
   SlidersHorizontal,
   Sparkles,
@@ -10,12 +11,15 @@ import {
   VolumeX,
   X,
 } from 'lucide-react'
+import * as THREE from 'three'
 import { getProjectsForSkill, NAV_ITEMS, PROFILE, PROJECTS } from '../../data/portfolioData'
 import { useIsCompactViewport, usePrefersReducedMotion } from '../../utils/environment'
 import { soundEngine } from '../../utils/soundEngine'
 import UniverseCanvas from './UniverseCanvas'
 import BigBangIntro from './BigBangIntro'
+import UniverseMinimap from './UniverseMinimap'
 import UniversePanels from '../panels/UniversePanels'
+import AskUniversePanel from '../panels/AskUniversePanel'
 
 const INTRO_SESSION_KEY = 'universe_intro_seen'
 
@@ -56,9 +60,24 @@ export default function UniverseExperience({ onSwitchToRecruiter }) {
 
   const [audioPrefs, setAudioPrefs] = useState(() => soundEngine.getPrefs())
   const [audioMenuOpen, setAudioMenuOpen] = useState(false)
+  const [askOpen, setAskOpen] = useState(false)
 
+  const starPositionsRef = useRef({})
+  const cameraPosRef = useRef(new THREE.Vector3(12, 8, 16))
+
+  // Unlock Web Audio on the first user gesture if not muted
   useEffect(() => {
+    const unlockOnFirstGesture = () => {
+      if (!soundEngine.initialized && !soundEngine.getPrefs().muted) {
+        soundEngine.init(false)
+        setAudioPrefs(soundEngine.getPrefs())
+      }
+    }
+    window.addEventListener('pointerdown', unlockOnFirstGesture, { once: true, capture: true })
+    window.addEventListener('keydown', unlockOnFirstGesture, { once: true, capture: true })
     return () => {
+      window.removeEventListener('pointerdown', unlockOnFirstGesture, { capture: true })
+      window.removeEventListener('keydown', unlockOnFirstGesture, { capture: true })
       soundEngine.dispose()
     }
   }, [])
@@ -104,6 +123,11 @@ export default function UniverseExperience({ onSwitchToRecruiter }) {
   }, [audioPrefs.muted])
 
   const handleToggleMute = useCallback(() => {
+    if (!soundEngine.initialized) {
+      soundEngine.init(false)
+      setAudioPrefs(soundEngine.getPrefs())
+      return
+    }
     const nextMuted = !audioPrefs.muted
     soundEngine.setMuted(nextMuted)
     setAudioPrefs(soundEngine.getPrefs())
@@ -144,6 +168,7 @@ export default function UniverseExperience({ onSwitchToRecruiter }) {
   const handleSelectProject = useCallback((project) => {
     const idx = PROJECTS.findIndex((p) => p.id === project.id)
     soundEngine.playStarChime(idx >= 0 ? idx : 0, true)
+    setAskOpen(false)
     setSelectedProjectId(project.id)
     setSelectedSkill(null)
     setActivePanel('project')
@@ -232,6 +257,7 @@ export default function UniverseExperience({ onSwitchToRecruiter }) {
   const handleClosePanel = useCallback(() => {
     soundEngine.playNavTone()
     setActivePanel(null)
+    setAskOpen(false)
     setSelectedProjectId(null)
     setSelectedSkill(null)
     setSelectedMilestoneIndex(null)
@@ -301,6 +327,20 @@ export default function UniverseExperience({ onSwitchToRecruiter }) {
         <div className="topbar-actions">
           <button
             type="button"
+            className={`nav-pill ${askOpen ? 'active' : ''}`}
+            onClick={() => {
+              soundEngine.playNavTone()
+              setActivePanel(null)
+              setAskOpen((v) => !v)
+            }}
+            aria-label="Ask the Universe"
+          >
+            <MessageSquare size={14} />
+            <span>Ask Universe</span>
+          </button>
+
+          <button
+            type="button"
             className="recruiter-cta-btn"
             onClick={onSwitchToRecruiter}
           >
@@ -355,6 +395,17 @@ export default function UniverseExperience({ onSwitchToRecruiter }) {
           ))}
           <button
             type="button"
+            className="mobile-nav-item"
+            onClick={() => {
+              setMobileMenuOpen(false)
+              setActivePanel(null)
+              setAskOpen(true)
+            }}
+          >
+            Ask Universe
+          </button>
+          <button
+            type="button"
             className="mobile-nav-item highlight"
             onClick={onSwitchToRecruiter}
           >
@@ -391,6 +442,8 @@ export default function UniverseExperience({ onSwitchToRecruiter }) {
           onSelectSkill={handleSelectSkill}
           onSelectMilestone={handleSelectMilestone}
           onFlightChange={setIsFlying}
+          starPositionsRef={starPositionsRef}
+          cameraPosRef={cameraPosRef}
           onReady={() => setIsReady(true)}
           onWebGLFailure={() => onSwitchToRecruiter('webgl-fallback')}
         />
@@ -510,6 +563,17 @@ export default function UniverseExperience({ onSwitchToRecruiter }) {
         </div>
       </footer>
 
+      {/* Stage 4: Optional Radar Minimap */}
+      {!isCompact && (
+        <UniverseMinimap
+          starPositionsRef={starPositionsRef}
+          cameraPosRef={cameraPosRef}
+          selectedProjectId={selectedProjectId}
+          focusTarget={focusTarget}
+          isFlying={isFlying}
+        />
+      )}
+
       {/* Active HTML Information Panel */}
       <UniversePanels
         activePanel={activePanel}
@@ -520,6 +584,16 @@ export default function UniverseExperience({ onSwitchToRecruiter }) {
         onSelectSkill={handleSelectSkill}
         onSelectMilestone={handleSelectMilestone}
         onClose={handleClosePanel}
+        onSelectProject={handleSelectProject}
+      />
+
+      {/* Stage 4: Ask the Universe Panel */}
+      <AskUniversePanel
+        isOpen={askOpen}
+        onClose={() => {
+          soundEngine.playNavTone()
+          setAskOpen(false)
+        }}
         onSelectProject={handleSelectProject}
       />
 
