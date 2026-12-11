@@ -23,7 +23,13 @@ export default function UniverseExperience({ onSwitchToRecruiter }) {
   const [qualityMode, setQualityMode] = useState('auto')
   const [qualityTier, setQualityTier] = useState(() => (isCompact ? 'medium' : 'high'))
   const [fps, setFps] = useState(null)
+  const [isFlying, setIsFlying] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+
+  const showDebugFps = useMemo(
+    () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('debug'),
+    []
+  )
 
   const selectedProject = useMemo(
     () => PROJECTS.find((p) => p.id === selectedProjectId) || null,
@@ -111,7 +117,7 @@ export default function UniverseExperience({ onSwitchToRecruiter }) {
   return (
     <div className="universe-shell">
       {/* Top Navigation HUD */}
-      <header className="universe-topbar">
+      <header className={`universe-topbar ${isFlying ? 'is-flying' : ''}`}>
         <button
           type="button"
           className="brand-button"
@@ -220,6 +226,7 @@ export default function UniverseExperience({ onSwitchToRecruiter }) {
           onHoverStar={handleHoverStar}
           hoverTooltipRef={tooltipRef}
           onSelectStar={handleSelectProject}
+          onFlightChange={setIsFlying}
           onReady={() => setIsReady(true)}
           onWebGLFailure={() => onSwitchToRecruiter('webgl-fallback')}
         />
@@ -254,7 +261,7 @@ export default function UniverseExperience({ onSwitchToRecruiter }) {
       )}
 
       {/* Bottom HUD Status & Controls */}
-      <footer className="universe-bottom-hud">
+      <footer className={`universe-bottom-hud ${isFlying ? 'is-flying' : ''}`}>
         <div className="hud-location-pill">
           <Compass size={14} />
           <span>
@@ -282,7 +289,7 @@ export default function UniverseExperience({ onSwitchToRecruiter }) {
             <option value="medium">Quality: Medium</option>
             <option value="low">Quality: Low</option>
           </select>
-          {fps !== null && <span className="fps-readout">{fps} FPS</span>}
+          {showDebugFps && fps !== null && <span className="fps-readout">{fps} FPS</span>}
         </div>
       </footer>
 

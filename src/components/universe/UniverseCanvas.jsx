@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import BlackHole from './BlackHole'
 import ProjectStar from './ProjectStar'
 import CameraRig from './CameraRig'
+import PostProcessing from './PostProcessing'
 
 function mulberry32(seed) {
   return function () {
@@ -76,18 +77,28 @@ const NEBULA_FRAG = /* glsl */ `
 
   void main() {
     vec3 d = normalize(vDir);
-    float band = exp(-abs(d.y) * 3.2);
-    float n1 = fbm(d * 2.4 + vec3(uTime * 0.008, 0.0, 0.0));
-    float n2 = fbm(d * 4.8 - vec3(0.0, uTime * 0.005, 0.0));
+    float n1 = fbm(d * 2.6 + vec3(uTime * 0.004, 0.0, 0.0));
+    float n2 = fbm(d * 5.2 - vec3(0.0, uTime * 0.003, 0.0));
 
-    vec3 deep = vec3(0.016, 0.024, 0.048);
-    vec3 navy = vec3(0.035, 0.062, 0.125);
-    vec3 violet = vec3(0.11, 0.06, 0.20);
-    vec3 cyan = vec3(0.04, 0.16, 0.24);
+    // Near-black cosmic void
+    vec3 nearBlack = vec3(0.002, 0.0025, 0.005);
 
-    vec3 col = mix(deep, navy, smoothstep(0.32, 0.72, n1) * (0.45 + 0.55 * band));
-    col = mix(col, violet, smoothstep(0.45, 0.85, n2) * band * 0.42);
-    col += cyan * pow(smoothstep(0.55, 0.92, n1 * n2 * 1.8), 2.0) * band * 0.35;
+    // Two localized faint nebula regions instead of an even navy haze
+    vec3 dir1 = normalize(vec3(0.68, 0.25, -0.69));
+    vec3 dir2 = normalize(vec3(-0.74, -0.18, 0.65));
+
+    float region1 = pow(max(0.0, dot(d, dir1)), 4.5);
+    float region2 = pow(max(0.0, dot(d, dir2)), 5.5);
+
+    float wisp1 = smoothstep(0.32, 0.85, n1) * smoothstep(0.25, 0.82, n2);
+    float wisp2 = smoothstep(0.36, 0.88, n2) * smoothstep(0.28, 0.80, n1);
+
+    vec3 nebula1 = vec3(0.018, 0.032, 0.072); // faint deep slate-indigo
+    vec3 nebula2 = vec3(0.042, 0.022, 0.035); // faint warm dust
+
+    vec3 col = nearBlack;
+    col += nebula1 * region1 * wisp1 * 1.15;
+    col += nebula2 * region2 * wisp2 * 0.95;
 
     gl_FragColor = vec4(col, 1.0);
   }
@@ -124,6 +135,7 @@ function NebulaDome({ reducedMotion }) {
 
 const STARFIELD_VERT = /* glsl */ `
   attribute float aSize;
+  attribute float aBrightness;
   varying vec3 vColor;
   varying float vFade;
 
@@ -136,7 +148,7 @@ const STARFIELD_VERT = /* glsl */ `
     // Closest approach of the camera-to-star ray to the black hole at (0,0,0)
     float tClosest = dot(-cameraPosition, rayDir);
     vec3 warpedPos = position;
-    vFade = 1.0;
+    vFade = aBrightness;
 
     if (tClosest > 0.0 && tClosest < starDist) {
       vec3 closestPt = cameraPosition + rayDir * tClosest;
@@ -147,13 +159,12 @@ const STARFIELD_VERT = /* glsl */ `
         float falloff = smoothstep(9.5, 1.5, b);
         float shift = (bPrime - b) * (starDist / max(tClosest, 0.1)) * falloff;
         warpedPos += (closestPt / b) * shift;
-        // Subtle magnification near Einstein ring
-        vFade = 1.0 + 0.55 * exp(-pow((b - 1.6) * 0.9, 2.0));
+        vFade *= 1.0 + 0.55 * exp(-pow((b - 1.6) * 0.9, 2.0));
       }
     }
 
     vec4 mvPosition = modelViewMatrix * vec4(warpedPos, 1.0);
-    gl_PointSize = aSize * (280.0 / max(-mvPosition.z, 1.0));
+    gl_PointSize = clamp(aSize * (290.0 / max(-mvPosition.z, 1.0)), 1.2, 14.0);
     gl_Position = projectionMatrix * mvPosition;
   }
 `
@@ -166,16 +177,16 @@ const STARFIELD_FRAG = /* glsl */ `
     vec2 uv = gl_PointCoord - 0.5;
     float d = length(uv) * 2.0;
     if (d > 1.0) discard;
-    float core = exp(-d * d * 5.5);
-    gl_FragColor = vec4(vColor * vFade, core * 0.85);
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
+    float core = exp(-d * d * 7.5);
+    float halo = exp(-d * d * 2.4) * 0.28;
+    float alpha = (core + halo) * smoothstep(1.0, 0.72, d);
+    gl_FragColor = vec4(vColor * vFade, clamp(alpha, 0.0, 1.0));
   }
 `
 
 function BackgroundStarfield({ qualityTier, isCompact }) {
   const count = useMemo(() => {
-    const base = qualityTier === 'high' ? 950 : qualityTier === 'medium' ? 550 : 280
+    const base = qualityTier === 'high' ? 1200 : qualityTier === 'medium' ? 720 : 360
     return isCompact ? Math.round(base * 0.65) : base
   }, [qualityTier, isCompact])
 
@@ -184,12 +195,35 @@ function BackgroundStarfield({ qualityTier, isCompact }) {
     const positions = new Float32Array(count * 3)
     const colors = new Float32Array(count * 3)
     const sizes = new Float32Array(count)
-    const cWhite = new THREE.Color('#e2e8f0')
+    const brightnesses = new Float32Array(count)
+
+    const cWhite = new THREE.Color('#f1f5f9')
     const cWarm = new THREE.Color('#fde68a')
     const cCool = new THREE.Color('#bae6fd')
 
+    // 3 depth layers: Far (50%), Mid (35%), Near (15%)
+    const farEnd = Math.floor(count * 0.5)
+    const midEnd = Math.floor(count * 0.85)
+
     for (let i = 0; i < count; i++) {
-      const r = 26 + rand() * 52
+      let r, size, bright
+      if (i < farEnd) {
+        // Layer 1: Far deep-field pinpoint stars
+        r = 62 + rand() * 26
+        size = 0.55 + rand() * 0.5
+        bright = 0.24 + rand() * 0.34
+      } else if (i < midEnd) {
+        // Layer 2: Mid-depth stars
+        r = 38 + rand() * 24
+        size = 0.85 + rand() * 0.75
+        bright = 0.45 + rand() * 0.42
+      } else {
+        // Layer 3: Nearer hero stars
+        r = 24 + rand() * 14
+        size = 1.35 + rand() * 1.15
+        bright = 0.72 + rand() * 0.45
+      }
+
       const theta = rand() * Math.PI * 2
       const phi = Math.acos(2 * rand() - 1)
       positions[i * 3] = r * Math.sin(phi) * Math.cos(theta)
@@ -201,13 +235,15 @@ function BackgroundStarfield({ qualityTier, isCompact }) {
       colors[i * 3] = col.r
       colors[i * 3 + 1] = col.g
       colors[i * 3 + 2] = col.b
-      sizes[i] = 0.7 + rand() * 1.4
+      sizes[i] = size
+      brightnesses[i] = bright
     }
 
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.BufferAttribute(positions, 3))
     g.setAttribute('color', new THREE.BufferAttribute(colors, 3))
     g.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1))
+    g.setAttribute('aBrightness', new THREE.BufferAttribute(brightnesses, 1))
     const m = new THREE.ShaderMaterial({
       vertexShader: STARFIELD_VERT,
       fragmentShader: STARFIELD_FRAG,
@@ -292,6 +328,7 @@ export default function UniverseCanvas({
   onHoverStar,
   hoverTooltipRef,
   onSelectStar,
+  onFlightChange,
   onReady,
   onWebGLFailure,
 }) {
@@ -311,7 +348,7 @@ export default function UniverseCanvas({
           toneMappingExposure: 1.12,
         }}
         onCreated={({ gl }) => {
-          gl.setClearColor('#05070d', 1)
+          gl.setClearColor('#020306', 1)
           const canvas = gl.domElement
           canvas.addEventListener(
             'webglcontextlost',
@@ -324,9 +361,9 @@ export default function UniverseCanvas({
           if (onReady) onReady()
         }}
       >
-        <fog attach="fog" args={['#05070d', 30, 92]} />
-        <ambientLight intensity={0.3} color="#94a3b8" />
-        <directionalLight position={[12, 16, 10]} intensity={0.68} color="#e0f2fe" />
+        <fog attach="fog" args={['#020306', 36, 98]} />
+        <ambientLight intensity={0.22} color="#94a3b8" />
+        <directionalLight position={[12, 16, 10]} intensity={0.62} color="#e0f2fe" />
 
         <NebulaDome reducedMotion={reducedMotion} />
         <BackgroundStarfield qualityTier={qualityTier} isCompact={isCompact} />
@@ -363,6 +400,7 @@ export default function UniverseCanvas({
           isCompact={isCompact}
           reducedMotion={reducedMotion}
           starPositionsRef={starPositionsRef}
+          onFlightChange={onFlightChange}
         />
 
         <AdaptivePerformanceSampler
@@ -371,6 +409,8 @@ export default function UniverseCanvas({
           onAutoTierChange={onAutoTierChange}
           onFpsSample={onFpsSample}
         />
+
+        <PostProcessing qualityTier={qualityTier} reducedMotion={reducedMotion} />
       </Canvas>
     </CanvasErrorBoundary>
   )

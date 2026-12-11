@@ -2,15 +2,83 @@ import React, { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 
-function mulberry32(seed) {
-  return function () {
-    seed |= 0
-    seed = (seed + 0x6d2b79f5) | 0
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+const STAR_VERT = /* glsl */ `
+  varying vec3 vNormal;
+  varying vec3 vLocalPos;
+  varying vec3 vViewDir;
+
+  void main() {
+    vLocalPos = normalize(position);
+    vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+    vNormal = normalize(normalMatrix * normal);
+    vViewDir = normalize(-mvPos.xyz);
+    gl_Position = projectionMatrix * mvPos;
   }
-}
+`
+
+const STAR_FRAG = /* glsl */ `
+  uniform float uTime;
+  uniform vec3 uPrimaryColor;
+  uniform vec3 uSecondaryColor;
+  uniform float uNoiseScale;
+  uniform float uTurbulence;
+  uniform float uIntensity;
+  varying vec3 vNormal;
+  varying vec3 vLocalPos;
+  varying vec3 vViewDir;
+
+  float hash(vec3 p) {
+    p = fract(p * 0.3183099 + 0.1);
+    p *= 17.0;
+    return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+  }
+
+  float noise(vec3 x) {
+    vec3 i = floor(x);
+    vec3 f = fract(x);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(
+      mix(mix(hash(i + vec3(0,0,0)), hash(i + vec3(1,0,0)), f.x),
+          mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
+      mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x),
+          mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y),
+      f.z
+    );
+  }
+
+  float fbm(vec3 p) {
+    float v = 0.0;
+    float a = 0.5;
+    for (int i = 0; i < 4; i++) {
+      v += a * noise(p);
+      p *= 2.07;
+      a *= 0.5;
+    }
+    return v;
+  }
+
+  void main() {
+    vec3 p = vLocalPos * uNoiseScale;
+    float t = uTime * uTurbulence;
+    float n1 = fbm(p + vec3(t * 0.35, -t * 0.22, t * 0.18));
+    float n2 = fbm(p * 1.9 - vec3(t * 0.28, t * 0.31, -t * 0.15) + n1 * 0.8);
+    float plasma = clamp(n1 * 0.55 + n2 * 0.45, 0.0, 1.0);
+
+    float ndotv = clamp(dot(normalize(vNormal), normalize(vViewDir)), 0.0, 1.0);
+    float limb = pow(ndotv, 0.55);
+    float fresnel = pow(1.0 - ndotv, 2.5);
+
+    vec3 hotCore = mix(uPrimaryColor, vec3(1.0, 0.98, 0.94), 0.55);
+    vec3 col = mix(uSecondaryColor * 0.65, uPrimaryColor, smoothstep(0.22, 0.68, plasma));
+    col = mix(col, hotCore, smoothstep(0.58, 0.92, plasma) * limb);
+
+    // Limb darkening + bright rim glow
+    col *= (0.55 + 0.72 * limb) * uIntensity;
+    col += uPrimaryColor * fresnel * 0.65 * uIntensity;
+
+    gl_FragColor = vec4(col, 1.0);
+  }
+`
 
 const CORONA_VERT = /* glsl */ `
   varying vec2 vUv;
@@ -21,21 +89,52 @@ const CORONA_VERT = /* glsl */ `
 `
 
 const CORONA_FRAG = /* glsl */ `
+  uniform float uTime;
   uniform vec3 uColor;
+  uniform vec3 uSecondaryColor;
   uniform float uIntensity;
+  uniform float uSpikes;
+  uniform float uSpikeSharpness;
   varying vec2 vUv;
 
   void main() {
-    float d = length(vUv - 0.5) * 2.0;
-    float glow = exp(-d * d * 4.2) * 0.65 + exp(-d * 3.0) * 0.25;
-    float alpha = clamp(glow * uIntensity, 0.0, 0.85) * smoothstep(1.0, 0.68, d);
-    gl_FragColor = vec4(uColor, alpha);
+    vec2 p = (vUv - 0.5) * 2.0;
+    float d = length(p);
+    if (d > 1.0) discard;
+
+    float angle = atan(p.y, p.x);
+
+    // Soft radial corona
+    float coreGlow = exp(-d * d * 9.5) * 0.85;
+    float outerCorona = exp(-d * 3.4) * 0.34;
+
+    // Slight diffraction / stellar flare spikes
+    float flareWave = abs(cos(angle * uSpikes * 0.5 + uTime * 0.08));
+    float flare = pow(flareWave, uSpikeSharpness) * exp(-d * 3.8) * 0.42;
+
+    // Subtle secondary cross-flare
+    float crossFlare = pow(abs(cos(angle * 2.0 - 0.35)), 18.0) * exp(-d * 3.1) * 0.22;
+
+    float alpha = (coreGlow + outerCorona + flare + crossFlare) * uIntensity * smoothstep(1.0, 0.62, d);
+    vec3 col = mix(uColor, uSecondaryColor, clamp(d * 0.8, 0.0, 0.6));
+    col = mix(col, vec3(1.0, 0.98, 0.95), coreGlow * 0.45);
+
+    gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.92));
   }
 `
 
+const STAR_PROFILES = {
+  autoassist: { noiseScale: 4.4, turbulence: 0.55, spikes: 4.0, spikeSharpness: 14.0, baseIntensity: 1.38 },
+  agriconnect: { noiseScale: 3.6, turbulence: 0.38, spikes: 6.0, spikeSharpness: 10.0, baseIntensity: 1.18 },
+  truthguard: { noiseScale: 5.2, turbulence: 0.48, spikes: 4.0, spikeSharpness: 18.0, baseIntensity: 1.24 },
+  'rural-health': { noiseScale: 3.1, turbulence: 0.32, spikes: 5.0, spikeSharpness: 8.0, baseIntensity: 1.16 },
+  fithub: { noiseScale: 6.4, turbulence: 0.78, spikes: 6.0, spikeSharpness: 12.0, baseIntensity: 1.26 },
+  noticeflow: { noiseScale: 4.8, turbulence: 0.44, spikes: 3.0, spikeSharpness: 9.0, baseIntensity: 1.2 },
+  'cyber-quiz': { noiseScale: 7.2, turbulence: 0.85, spikes: 4.0, spikeSharpness: 20.0, baseIntensity: 1.28 },
+}
+
 export default function ProjectStar({
   project,
-  index,
   qualityTier,
   reducedMotion,
   isSelected,
@@ -49,9 +148,7 @@ export default function ProjectStar({
   const starGroupRef = useRef()
   const coronaRef = useRef()
   const coreMeshRef = useRef()
-  const ring1Ref = useRef()
-  const ring2Ref = useRef()
-  const satellitesRef = useRef()
+  const orbitLineRef = useRef()
   const pointerDownRef = useRef(null)
   const angleRef = useRef(project.visual.orbitPhase)
   const tempVec = useMemo(() => new THREE.Vector3(), [])
@@ -65,19 +162,13 @@ export default function ProjectStar({
     geometryType,
   } = project.visual
 
-  const particleCount = qualityTier === 'high' ? 42 : qualityTier === 'medium' ? 24 : 12
+  const profile = STAR_PROFILES[geometryType] || STAR_PROFILES.autoassist
 
   const {
     coreGeo,
     coreMat,
-    accentGeo,
-    accentMat,
-    ringGeo1,
-    ringGeo2,
     orbitLineGeo,
     orbitLineMat,
-    haloGeo,
-    haloMat,
     coronaGeo,
     coronaMat,
     hitGeo,
@@ -85,63 +176,27 @@ export default function ProjectStar({
   } = useMemo(() => {
     const primaryCol = new THREE.Color(palette.primary)
     const secondaryCol = new THREE.Color(palette.secondary)
+    const segs = qualityTier === 'low' ? 24 : 40
 
-    let cGeo
-    let aGeo = null
-    switch (geometryType) {
-      case 'autoassist':
-        cGeo = new THREE.IcosahedronGeometry(starSize, 1)
-        aGeo = new THREE.IcosahedronGeometry(starSize * 1.18, 0)
-        break
-      case 'agriconnect':
-        cGeo = new THREE.OctahedronGeometry(starSize * 1.05, 1)
-        break
-      case 'truthguard':
-        cGeo = new THREE.OctahedronGeometry(starSize * 1.08, 0)
-        break
-      case 'rural-health':
-        cGeo = new THREE.SphereGeometry(starSize * 0.95, 24, 24)
-        aGeo = new THREE.IcosahedronGeometry(starSize * 1.24, 1)
-        break
-      case 'fithub':
-        cGeo = new THREE.TorusKnotGeometry(starSize * 0.56, starSize * 0.19, 64, 10)
-        break
-      case 'noticeflow':
-        cGeo = new THREE.DodecahedronGeometry(starSize, 0)
-        break
-      case 'cyber-quiz':
-      default:
-        cGeo = new THREE.IcosahedronGeometry(starSize * 0.92, 0)
-        aGeo = new THREE.BoxGeometry(starSize * 1.42, starSize * 1.42, starSize * 1.42)
-        break
-    }
-
-    const cMat = new THREE.MeshStandardMaterial({
-      color: primaryCol,
-      emissive: primaryCol,
-      emissiveIntensity: project.isFlagship ? 0.72 : 0.58,
-      metalness: geometryType === 'autoassist' ? 0.85 : 0.45,
-      roughness: geometryType === 'autoassist' ? 0.2 : 0.35,
-      flatShading: geometryType !== 'rural-health' && geometryType !== 'fithub',
+    const cGeo = new THREE.SphereGeometry(starSize, segs, segs)
+    const cMat = new THREE.ShaderMaterial({
+      vertexShader: STAR_VERT,
+      fragmentShader: STAR_FRAG,
+      uniforms: {
+        uTime: { value: 0 },
+        uPrimaryColor: { value: primaryCol },
+        uSecondaryColor: { value: secondaryCol },
+        uNoiseScale: { value: profile.noiseScale },
+        uTurbulence: { value: profile.turbulence },
+        uIntensity: { value: profile.baseIntensity },
+      },
     })
 
-    const aMat = aGeo
-      ? new THREE.MeshBasicMaterial({
-          color: secondaryCol,
-          wireframe: true,
-          transparent: true,
-          opacity: 0.34,
-        })
-      : null
-
-    const rGeo1 = new THREE.TorusGeometry(starSize * 1.55, 0.018, 8, 56)
-    const rGeo2 = new THREE.TorusGeometry(starSize * 1.92, 0.013, 8, 56)
-
-    // Faint elliptical orbit track
+    // Faint elliptical orbit track (hidden unless hovered or selected)
     const orbitPts = []
-    const segments = 96
-    for (let i = 0; i <= segments; i++) {
-      const theta = (i / segments) * Math.PI * 2
+    const orbitSegs = 96
+    for (let i = 0; i <= orbitSegs; i++) {
+      const theta = (i / orbitSegs) * Math.PI * 2
       const x = Math.cos(theta) * orbitRadius
       const z = Math.sin(theta) * orbitRadius * 0.92
       const y = Math.sin(theta) * Math.sin(orbitInclination) * orbitRadius * 0.4
@@ -151,48 +206,29 @@ export default function ProjectStar({
     const oMat = new THREE.LineBasicMaterial({
       color: primaryCol,
       transparent: true,
-      opacity: 0.14,
+      opacity: 0,
       depthWrite: false,
     })
 
-    // Local star particle halo
-    const rand = mulberry32(101 + index * 37)
-    const hPos = new Float32Array(particleCount * 3)
-    for (let i = 0; i < particleCount; i++) {
-      const r = starSize * (1.5 + rand() * 1.2)
-      const t = rand() * Math.PI * 2
-      const p = Math.acos(2 * rand() - 1)
-      hPos[i * 3] = r * Math.sin(p) * Math.cos(t)
-      hPos[i * 3 + 1] = r * Math.cos(p) * 0.65
-      hPos[i * 3 + 2] = r * Math.sin(p) * Math.sin(t)
-    }
-    const hGeo = new THREE.BufferGeometry()
-    hGeo.setAttribute('position', new THREE.BufferAttribute(hPos, 3))
-    const hMat = new THREE.PointsMaterial({
-      color: secondaryCol,
-      size: 0.055,
-      transparent: true,
-      opacity: 0.78,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    })
-
-    const cPlaneGeo = new THREE.PlaneGeometry(starSize * 5.2, starSize * 5.2)
-    const cPlaneMat = new THREE.ShaderMaterial({
+    const corGeo = new THREE.PlaneGeometry(starSize * 5.8, starSize * 5.8)
+    const corMat = new THREE.ShaderMaterial({
       vertexShader: CORONA_VERT,
       fragmentShader: CORONA_FRAG,
       uniforms: {
+        uTime: { value: 0 },
         uColor: { value: primaryCol },
-        uIntensity: { value: project.isFlagship ? 0.95 : 0.72 },
+        uSecondaryColor: { value: secondaryCol },
+        uIntensity: { value: project.isFlagship ? 0.95 : 0.78 },
+        uSpikes: { value: profile.spikes },
+        uSpikeSharpness: { value: profile.spikeSharpness },
       },
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     })
 
-    // Generous invisible hit sphere for comfortable touch & mouse selection
-    const htGeo = new THREE.SphereGeometry(starSize * 2.15, 16, 16)
-    const htMat = new THREE.MeshBasicMaterial({
+    const hGeo = new THREE.SphereGeometry(starSize * 2.15, 16, 16)
+    const hMat = new THREE.MeshBasicMaterial({
       transparent: true,
       opacity: 0,
       depthWrite: false,
@@ -201,56 +237,42 @@ export default function ProjectStar({
     return {
       coreGeo: cGeo,
       coreMat: cMat,
-      accentGeo: aGeo,
-      accentMat: aMat,
-      ringGeo1: rGeo1,
-      ringGeo2: rGeo2,
       orbitLineGeo: oGeo,
       orbitLineMat: oMat,
-      haloGeo: hGeo,
-      haloMat: hMat,
-      coronaGeo: cPlaneGeo,
-      coronaMat: cPlaneMat,
-      hitGeo: htGeo,
-      hitMat: htMat,
+      coronaGeo: corGeo,
+      coronaMat: corMat,
+      hitGeo: hGeo,
+      hitMat: hMat,
     }
-  }, [geometryType, index, orbitInclination, orbitRadius, palette.primary, palette.secondary, particleCount, project.isFlagship, starSize])
+  }, [
+    orbitRadius,
+    orbitInclination,
+    starSize,
+    palette.primary,
+    palette.secondary,
+    profile.noiseScale,
+    profile.turbulence,
+    profile.baseIntensity,
+    profile.spikes,
+    profile.spikeSharpness,
+    qualityTier,
+    project.isFlagship,
+  ])
 
   useEffect(() => {
     return () => {
       coreGeo.dispose()
       coreMat.dispose()
-      if (accentGeo) accentGeo.dispose()
-      if (accentMat) accentMat.dispose()
-      ringGeo1.dispose()
-      ringGeo2.dispose()
       orbitLineGeo.dispose()
       orbitLineMat.dispose()
-      haloGeo.dispose()
-      haloMat.dispose()
       coronaGeo.dispose()
       coronaMat.dispose()
       hitGeo.dispose()
       hitMat.dispose()
     }
-  }, [
-    coreGeo,
-    coreMat,
-    accentGeo,
-    accentMat,
-    ringGeo1,
-    ringGeo2,
-    orbitLineGeo,
-    orbitLineMat,
-    haloGeo,
-    haloMat,
-    coronaGeo,
-    coronaMat,
-    hitGeo,
-    hitMat,
-  ])
+  }, [coreGeo, coreMat, orbitLineGeo, orbitLineMat, coronaGeo, coronaMat, hitGeo, hitMat])
 
-  useFrame((_, delta) => {
+  useFrame((state, delta) => {
     const speedFactor = reducedMotion ? 0 : isSelected ? 0.12 : isHovered ? 0.25 : 1
     angleRef.current += delta * orbitSpeed * speedFactor
 
@@ -281,9 +303,23 @@ export default function ProjectStar({
       }
     }
 
+    const t = reducedMotion ? 0 : state.clock.elapsedTime
+    coreMat.uniforms.uTime.value = t
+    const targetCoreIntensity = isSelected
+      ? profile.baseIntensity * 1.28
+      : isHovered
+      ? profile.baseIntensity * 1.15
+      : profile.baseIntensity
+    coreMat.uniforms.uIntensity.value = THREE.MathUtils.lerp(
+      coreMat.uniforms.uIntensity.value,
+      targetCoreIntensity,
+      Math.min(1, delta * 8)
+    )
+
     if (coronaRef.current) {
       coronaRef.current.quaternion.copy(camera.quaternion)
-      const targetIntensity = isSelected ? 1.25 : isHovered ? 1.1 : project.isFlagship ? 0.95 : 0.72
+      coronaMat.uniforms.uTime.value = t
+      const targetIntensity = isSelected ? 1.22 : isHovered ? 1.08 : project.isFlagship ? 0.92 : 0.74
       coronaMat.uniforms.uIntensity.value = THREE.MathUtils.lerp(
         coronaMat.uniforms.uIntensity.value,
         targetIntensity,
@@ -291,26 +327,19 @@ export default function ProjectStar({
       )
     }
 
+    // Orbit line visible only when hovered or selected
+    const targetOrbitOpacity = isSelected ? 0.28 : isHovered ? 0.18 : 0.0
     orbitLineMat.opacity = THREE.MathUtils.lerp(
       orbitLineMat.opacity,
-      isSelected ? 0.42 : isHovered ? 0.3 : 0.14,
+      targetOrbitOpacity,
       Math.min(1, delta * 8)
     )
+    if (orbitLineRef.current) {
+      orbitLineRef.current.visible = orbitLineMat.opacity > 0.004
+    }
 
-    if (!reducedMotion) {
-      if (coreMeshRef.current) {
-        coreMeshRef.current.rotation.y += delta * (project.isFlagship ? 0.55 : 0.35)
-        coreMeshRef.current.rotation.x += delta * 0.18
-      }
-      if (ring1Ref.current) {
-        ring1Ref.current.rotation.z += delta * 0.5
-      }
-      if (ring2Ref.current) {
-        ring2Ref.current.rotation.z -= delta * 0.38
-      }
-      if (satellitesRef.current) {
-        satellitesRef.current.rotation.y -= delta * 0.65
-      }
+    if (!reducedMotion && coreMeshRef.current) {
+      coreMeshRef.current.rotation.y += delta * 0.18
     }
   })
 
@@ -331,8 +360,8 @@ export default function ProjectStar({
 
   return (
     <group>
-      {/* Orbit path around black hole */}
-      <line geometry={orbitLineGeo} material={orbitLineMat} />
+      {/* Faint orbit path — shown only for hovered or selected star */}
+      <line ref={orbitLineRef} geometry={orbitLineGeo} material={orbitLineMat} visible={false} />
 
       {/* Project star assembly */}
       <group ref={starGroupRef}>
@@ -353,55 +382,11 @@ export default function ProjectStar({
           onPointerUp={handlePointerUp}
         />
 
-        {/* Luminous star corona */}
+        {/* Soft corona & slight flare */}
         <mesh ref={coronaRef} geometry={coronaGeo} material={coronaMat} />
 
-        {/* Core star geometry */}
+        {/* Animated noise star sphere */}
         <mesh ref={coreMeshRef} geometry={coreGeo} material={coreMat} />
-
-        {/* Secondary wireframe / geometric cage */}
-        {accentGeo && accentMat && (
-          <mesh geometry={accentGeo} material={accentMat} />
-        )}
-
-        {/* Primary orbital ring */}
-        <mesh ref={ring1Ref} geometry={ringGeo1} rotation={[Math.PI / 2.4, 0.3, 0]}>
-          <meshBasicMaterial
-            color={palette.secondary}
-            transparent
-            opacity={isSelected || isHovered ? 0.72 : 0.42}
-          />
-        </mesh>
-
-        {/* Secondary counter-ring for flagship / multi-ring stars */}
-        {(project.isFlagship || geometryType === 'truthguard' || geometryType === 'noticeflow') && (
-          <mesh ref={ring2Ref} geometry={ringGeo2} rotation={[-Math.PI / 3, 0.5, 0]}>
-            <meshBasicMaterial
-              color={palette.primary}
-              transparent
-              opacity={isSelected || isHovered ? 0.55 : 0.28}
-            />
-          </mesh>
-        )}
-
-        {/* Satellite nodes for AutoAssist AI & CYBER-QUIZ */}
-        {(project.isFlagship || geometryType === 'cyber-quiz') && (
-          <group ref={satellitesRef}>
-            {[0, 1, 2].map((idx) => {
-              const a = (idx / 3) * Math.PI * 2
-              const r = starSize * 1.75
-              return (
-                <mesh key={idx} position={[Math.cos(a) * r, (idx - 1) * 0.14, Math.sin(a) * r]}>
-                  <sphereGeometry args={[0.065, 10, 10]} />
-                  <meshBasicMaterial color={palette.secondary} />
-                </mesh>
-              )
-            })}
-          </group>
-        )}
-
-        {/* Particle halo */}
-        <points geometry={haloGeo} material={haloMat} />
 
         {/* Subtle local star light */}
         <pointLight

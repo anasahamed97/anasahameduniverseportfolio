@@ -180,8 +180,6 @@ function buildRaymarchedFragment(maxSteps, stepScale, minStep) {
       if (alpha < 0.004) discard;
 
       gl_FragColor = vec4(accumColor, alpha);
-      #include <tonemapping_fragment>
-      #include <colorspace_fragment>
     }
   `
 }
@@ -251,8 +249,6 @@ const BH_LOW_FRAG = /* glsl */ `
 
     if (alpha < 0.005) discard;
     gl_FragColor = vec4(accumColor, alpha);
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
   }
 `
 

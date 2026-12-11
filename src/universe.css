@@ -99,6 +99,16 @@ select {
   padding: 14px 20px;
   background: linear-gradient(180deg, rgba(5, 7, 13, 0.88) 0%, rgba(5, 7, 13, 0) 100%);
   pointer-events: none;
+  transition: opacity 0.45s ease, transform 0.45s ease;
+}
+
+.universe-topbar.is-flying {
+  opacity: 0;
+  transform: translateY(-8px);
+}
+
+.universe-topbar.is-flying > * {
+  pointer-events: none;
 }
 
 .universe-topbar > * {
@@ -321,6 +331,16 @@ select {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  pointer-events: none;
+  transition: opacity 0.45s ease, transform 0.45s ease;
+}
+
+.universe-bottom-hud.is-flying {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+.universe-bottom-hud.is-flying > * {
   pointer-events: none;
 }
 
