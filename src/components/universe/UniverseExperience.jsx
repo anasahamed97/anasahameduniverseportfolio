@@ -1,0 +1,313 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import { Briefcase, Compass, Menu, RotateCcw, SlidersHorizontal, X } from 'lucide-react'
+import { NAV_ITEMS, PROFILE, PROJECTS } from '../../data/portfolioData'
+import { useIsCompactViewport, usePrefersReducedMotion } from '../../utils/environment'
+import UniverseCanvas from './UniverseCanvas'
+import UniversePanels from '../panels/UniversePanels'
+
+export default function UniverseExperience({ onSwitchToRecruiter }) {
+  const isCompact = useIsCompactViewport()
+  const reducedMotion = usePrefersReducedMotion()
+
+  const [isReady, setIsReady] = useState(false)
+  const [activePanel, setActivePanel] = useState(null)
+  const [selectedProjectId, setSelectedProjectId] = useState(null)
+  const [focusTarget, setFocusTarget] = useState('overview')
+  const [resetNonce, setResetNonce] = useState(0)
+
+  const [hoveredStar, setHoveredStar] = useState(null)
+  const [hoverPos, setHoverPos] = useState(null)
+  const [hoveredBlackHole, setHoveredBlackHole] = useState(false)
+
+  const [qualityMode, setQualityMode] = useState('auto')
+  const [qualityTier, setQualityTier] = useState(() => (isCompact ? 'medium' : 'high'))
+  const [fps, setFps] = useState(null)
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+
+  const selectedProject = useMemo(
+    () => PROJECTS.find((p) => p.id === selectedProjectId) || null,
+    [selectedProjectId]
+  )
+
+  const handleResetView = useCallback(() => {
+    setActivePanel(null)
+    setSelectedProjectId(null)
+    setFocusTarget('overview')
+    setResetNonce((n) => n + 1)
+  }, [])
+
+  const handleSelectBlackHole = useCallback(() => {
+    setSelectedProjectId(null)
+    setActivePanel('blackhole')
+    setFocusTarget('blackhole')
+    setMobileMenuOpen(false)
+  }, [])
+
+  const handleSelectProject = useCallback((project) => {
+    setSelectedProjectId(project.id)
+    setActivePanel('project')
+    setFocusTarget(project.id)
+    setHoveredStar(null)
+    setMobileMenuOpen(false)
+  }, [])
+
+  const handleNavClick = useCallback(
+    (navId) => {
+      setMobileMenuOpen(false)
+      if (navId === 'about') {
+        handleSelectBlackHole()
+        return
+      }
+      if (navId === 'projects') {
+        setSelectedProjectId(null)
+        setActivePanel('projects')
+        setFocusTarget('overview')
+        return
+      }
+      setSelectedProjectId(null)
+      setActivePanel(navId)
+    },
+    [handleSelectBlackHole]
+  )
+
+  const handleHoverStar = useCallback((project, pos) => {
+    setHoveredStar(project)
+    setHoverPos(pos)
+  }, [])
+
+  const handleClosePanel = useCallback(() => {
+    setActivePanel(null)
+    setSelectedProjectId(null)
+    setFocusTarget('overview')
+  }, [])
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        handleClosePanel()
+        setMobileMenuOpen(false)
+      } else if ((e.key === 'r' || e.key === 'R') && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        const tag = document.activeElement?.tagName
+        if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+          handleResetView()
+        }
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [handleClosePanel, handleResetView])
+
+  const handleQualitySelect = (e) => {
+    const val = e.target.value
+    setQualityMode(val)
+    if (val !== 'auto') {
+      setQualityTier(val)
+    }
+  }
+
+  return (
+    <div className="universe-shell">
+      {/* Top Navigation HUD */}
+      <header className="universe-topbar">
+        <button
+          type="button"
+          className="brand-button"
+          onClick={handleResetView}
+          aria-label="Anas Ahamed Universe — Reset to overview"
+        >
+          <span className="brand-dot" aria-hidden="true" />
+          <span className="brand-text">
+            <strong>{PROFILE.name}</strong>
+            <span>Universe</span>
+          </span>
+        </button>
+
+        <nav className="desktop-nav" aria-label="Universe navigation">
+          {NAV_ITEMS.map((item) => {
+            const isActive =
+              activePanel === item.id ||
+              (item.id === 'about' && activePanel === 'blackhole') ||
+              (item.id === 'projects' && activePanel === 'project')
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className={`nav-pill ${isActive ? 'active' : ''}`}
+                onClick={() => handleNavClick(item.id)}
+              >
+                {item.label}
+              </button>
+            )
+          })}
+        </nav>
+
+        <div className="topbar-actions">
+          <button
+            type="button"
+            className="recruiter-cta-btn"
+            onClick={onSwitchToRecruiter}
+          >
+            <Briefcase size={15} />
+            <span>Recruiter Mode</span>
+          </button>
+
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={handleResetView}
+            title="Reset camera (R)"
+            aria-label="Reset camera view"
+          >
+            <RotateCcw size={16} />
+          </button>
+
+          <button
+            type="button"
+            className="icon-btn mobile-menu-btn"
+            onClick={() => setMobileMenuOpen((v) => !v)}
+            aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            aria-expanded={mobileMenuOpen}
+          >
+            {mobileMenuOpen ? <X size={18} /> : <Menu size={18} />}
+          </button>
+        </div>
+      </header>
+
+      {/* Mobile navigation drawer */}
+      {mobileMenuOpen && (
+        <div className="mobile-nav-drawer" role="navigation" aria-label="Mobile navigation">
+          {NAV_ITEMS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className="mobile-nav-item"
+              onClick={() => handleNavClick(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+          <button
+            type="button"
+            className="mobile-nav-item highlight"
+            onClick={onSwitchToRecruiter}
+          >
+            Switch to Recruiter Mode
+          </button>
+        </div>
+      )}
+
+      {/* 3D WebGL Universe */}
+      <div className="canvas-stage">
+        <UniverseCanvas
+          projects={PROJECTS}
+          selectedId={activePanel === 'blackhole' ? 'blackhole' : selectedProjectId}
+          hoveredStarId={hoveredStar?.id || null}
+          hoveredBlackHole={hoveredBlackHole}
+          focusTarget={focusTarget}
+          resetNonce={resetNonce}
+          hasOpenPanel={Boolean(activePanel)}
+          qualityMode={qualityMode}
+          qualityTier={qualityTier}
+          isCompact={isCompact}
+          reducedMotion={reducedMotion}
+          onAutoTierChange={setQualityTier}
+          onFpsSample={setFps}
+          onHoverBlackHole={setHoveredBlackHole}
+          onSelectBlackHole={handleSelectBlackHole}
+          onHoverStar={handleHoverStar}
+          onSelectStar={handleSelectProject}
+          onReady={() => setIsReady(true)}
+          onWebGLFailure={() => onSwitchToRecruiter('webgl-fallback')}
+        />
+      </div>
+
+      {/* Subtle cinematic vignette */}
+      <div className="universe-vignette" aria-hidden="true" />
+
+      {/* Hover Tooltip (Project Star or Black Hole) */}
+      {!isCompact && hoveredStar && hoverPos && (
+        <div
+          className="universe-tooltip"
+          style={{
+            left: `${Math.min(Math.max(hoverPos.x, 120), window.innerWidth - 160)}px`,
+            top: `${Math.max(hoverPos.y - 18, 84)}px`,
+            borderColor: hoveredStar.visual.palette.primary,
+          }}
+          role="status"
+        >
+          <p className="tooltip-title">{hoveredStar.name}</p>
+          <p className="tooltip-desc">{hoveredStar.shortDescription}</p>
+          <p className="tooltip-hint">Click to inspect case study</p>
+        </div>
+      )}
+
+      {!isCompact && hoveredBlackHole && !hoveredStar && (
+        <div className="universe-tooltip center-hint" role="status">
+          <p className="tooltip-title">{PROFILE.name} · Identity Hub</p>
+          <p className="tooltip-desc">Click to open About, Education &amp; Resume</p>
+        </div>
+      )}
+
+      {/* Bottom HUD Status & Controls */}
+      <footer className="universe-bottom-hud">
+        <div className="hud-location-pill">
+          <Compass size={14} />
+          <span>
+            {activePanel === 'blackhole'
+              ? 'Focused: Central Black Hole (Identity)'
+              : selectedProject
+              ? `Focused: ${selectedProject.name}`
+              : 'Overview · Drag to orbit · Scroll/pinch to zoom · Click a star'}
+          </span>
+        </div>
+
+        <div className="hud-quality-control">
+          <SlidersHorizontal size={13} aria-hidden="true" />
+          <label htmlFor="quality-select" className="sr-only">
+            Render Quality
+          </label>
+          <select
+            id="quality-select"
+            value={qualityMode}
+            onChange={handleQualitySelect}
+            aria-label="Graphics quality"
+          >
+            <option value="auto">Quality: Auto ({qualityTier})</option>
+            <option value="high">Quality: High</option>
+            <option value="medium">Quality: Medium</option>
+            <option value="low">Quality: Low</option>
+          </select>
+          {fps !== null && <span className="fps-readout">{fps} FPS</span>}
+        </div>
+      </footer>
+
+      {/* Active HTML Information Panel */}
+      <UniversePanels
+        activePanel={activePanel}
+        selectedProject={selectedProject}
+        onClose={handleClosePanel}
+        onSelectProject={handleSelectProject}
+      />
+
+      {/* Initial Loading Overlay (never blocks Recruiter Mode) */}
+      {!isReady && (
+        <div className="universe-loading-overlay" role="status" aria-live="polite">
+          <div className="loading-card">
+            <div className="loading-ring" aria-hidden="true" />
+            <h1>{PROFILE.name}</h1>
+            <p className="loading-subtitle">{PROFILE.title}</p>
+            <p className="loading-status">Initializing interactive 3D universe…</p>
+            <button
+              type="button"
+              className="recruiter-cta-btn large"
+              onClick={onSwitchToRecruiter}
+            >
+              <Briefcase size={16} />
+              Enter Recruiter Mode (Instant View)
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
