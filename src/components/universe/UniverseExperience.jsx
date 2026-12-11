@@ -1,15 +1,41 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Briefcase, Compass, Menu, RotateCcw, SlidersHorizontal, X } from 'lucide-react'
+import {
+  Briefcase,
+  Compass,
+  Menu,
+  RotateCcw,
+  SlidersHorizontal,
+  Sparkles,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react'
 import { NAV_ITEMS, PROFILE, PROJECTS } from '../../data/portfolioData'
 import { useIsCompactViewport, usePrefersReducedMotion } from '../../utils/environment'
+import { soundEngine } from '../../utils/soundEngine'
 import UniverseCanvas from './UniverseCanvas'
+import BigBangIntro from './BigBangIntro'
 import UniversePanels from '../panels/UniversePanels'
+
+const INTRO_SESSION_KEY = 'universe_intro_seen'
+
+function getInitialIntroPhase() {
+  try {
+    if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem(INTRO_SESSION_KEY) === '1') {
+      return 'universe'
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return 'entry'
+}
 
 export default function UniverseExperience({ onSwitchToRecruiter }) {
   const isCompact = useIsCompactViewport()
   const reducedMotion = usePrefersReducedMotion()
 
   const [isReady, setIsReady] = useState(false)
+  const [introPhase, setIntroPhase] = useState(getInitialIntroPhase)
   const [activePanel, setActivePanel] = useState(null)
   const [selectedProjectId, setSelectedProjectId] = useState(null)
   const [focusTarget, setFocusTarget] = useState('overview')
@@ -26,6 +52,15 @@ export default function UniverseExperience({ onSwitchToRecruiter }) {
   const [isFlying, setIsFlying] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
+  const [audioPrefs, setAudioPrefs] = useState(() => soundEngine.getPrefs())
+  const [audioMenuOpen, setAudioMenuOpen] = useState(false)
+
+  useEffect(() => {
+    return () => {
+      soundEngine.dispose()
+    }
+  }, [])
+
   const showDebugFps = useMemo(
     () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('debug'),
     []
@@ -36,7 +71,51 @@ export default function UniverseExperience({ onSwitchToRecruiter }) {
     [selectedProjectId]
   )
 
+  const handleEnterUniverse = useCallback((withSound) => {
+    try {
+      sessionStorage.setItem(INTRO_SESSION_KEY, '1')
+    } catch {
+      // Ignore
+    }
+    soundEngine.init(!withSound)
+    setAudioPrefs(soundEngine.getPrefs())
+    setIntroPhase('playing')
+    if (withSound) {
+      soundEngine.playBigBang()
+    }
+  }, [])
+
+  const handleReplayIntro = useCallback(() => {
+    setActivePanel(null)
+    setSelectedProjectId(null)
+    setFocusTarget('overview')
+    setMobileMenuOpen(false)
+    setIntroPhase('playing')
+    if (!audioPrefs.muted && soundEngine.initialized) {
+      soundEngine.playBigBang()
+    }
+  }, [audioPrefs.muted])
+
+  const handleToggleMute = useCallback(() => {
+    const nextMuted = !audioPrefs.muted
+    soundEngine.setMuted(nextMuted)
+    setAudioPrefs(soundEngine.getPrefs())
+  }, [audioPrefs.muted])
+
+  const handleAmbientVolume = useCallback((e) => {
+    const val = parseFloat(e.target.value)
+    soundEngine.setAmbientVolume(val)
+    setAudioPrefs(soundEngine.getPrefs())
+  }, [])
+
+  const handleSfxVolume = useCallback((e) => {
+    const val = parseFloat(e.target.value)
+    soundEngine.setSfxVolume(val)
+    setAudioPrefs(soundEngine.getPrefs())
+  }, [])
+
   const handleResetView = useCallback(() => {
+    soundEngine.playNavTone()
     setActivePanel(null)
     setSelectedProjectId(null)
     setFocusTarget('overview')
@@ -44,6 +123,7 @@ export default function UniverseExperience({ onSwitchToRecruiter }) {
   }, [])
 
   const handleSelectBlackHole = useCallback(() => {
+    soundEngine.playBlackHole(true)
     setSelectedProjectId(null)
     setActivePanel('blackhole')
     setFocusTarget('blackhole')
@@ -51,6 +131,8 @@ export default function UniverseExperience({ onSwitchToRecruiter }) {
   }, [])
 
   const handleSelectProject = useCallback((project) => {
+    const idx = PROJECTS.findIndex((p) => p.id === project.id)
+    soundEngine.playStarChime(idx >= 0 ? idx : 0, true)
     setSelectedProjectId(project.id)
     setActivePanel('project')
     setFocusTarget(project.id)
@@ -65,6 +147,7 @@ export default function UniverseExperience({ onSwitchToRecruiter }) {
         handleSelectBlackHole()
         return
       }
+      soundEngine.playNavTone()
       if (navId === 'projects') {
         setSelectedProjectId(null)
         setActivePanel('projects')
@@ -77,14 +160,26 @@ export default function UniverseExperience({ onSwitchToRecruiter }) {
     [handleSelectBlackHole]
   )
 
+  const handleHoverBlackHole = useCallback((hovered) => {
+    setHoveredBlackHole(hovered)
+    if (hovered) {
+      soundEngine.playBlackHole(false)
+    }
+  }, [])
+
   const handleHoverStar = useCallback((project, pos) => {
     if (pos) {
       initialHoverPosRef.current = pos
+    }
+    if (project) {
+      const idx = PROJECTS.findIndex((p) => p.id === project.id)
+      soundEngine.playStarChime(idx >= 0 ? idx : 0, false)
     }
     setHoveredStar(project)
   }, [])
 
   const handleClosePanel = useCallback(() => {
+    soundEngine.playNavTone()
     setActivePanel(null)
     setSelectedProjectId(null)
     setFocusTarget('overview')
@@ -163,6 +258,16 @@ export default function UniverseExperience({ onSwitchToRecruiter }) {
           <button
             type="button"
             className="icon-btn"
+            onClick={handleReplayIntro}
+            title="Replay Big Bang intro"
+            aria-label="Replay Big Bang intro"
+          >
+            <Sparkles size={15} />
+          </button>
+
+          <button
+            type="button"
+            className="icon-btn"
             onClick={handleResetView}
             title="Reset camera (R)"
             aria-label="Reset camera view"
@@ -221,7 +326,7 @@ export default function UniverseExperience({ onSwitchToRecruiter }) {
           reducedMotion={reducedMotion}
           onAutoTierChange={setQualityTier}
           onFpsSample={setFps}
-          onHoverBlackHole={setHoveredBlackHole}
+          onHoverBlackHole={handleHoverBlackHole}
           onSelectBlackHole={handleSelectBlackHole}
           onHoverStar={handleHoverStar}
           hoverTooltipRef={tooltipRef}
@@ -274,6 +379,59 @@ export default function UniverseExperience({ onSwitchToRecruiter }) {
         </div>
 
         <div className="hud-quality-control">
+          {soundEngine.isAvailable() && (
+            <div className="hud-audio-wrap">
+              <button
+                type="button"
+                className="hud-audio-btn"
+                onClick={handleToggleMute}
+                title={audioPrefs.muted ? 'Unmute audio' : 'Mute audio'}
+                aria-label={audioPrefs.muted ? 'Unmute audio' : 'Mute audio'}
+              >
+                {audioPrefs.muted ? <VolumeX size={14} /> : <Volume2 size={14} />}
+              </button>
+              <button
+                type="button"
+                className="hud-audio-settings-btn"
+                onClick={() => setAudioMenuOpen((v) => !v)}
+                aria-label="Audio volume settings"
+                aria-expanded={audioMenuOpen}
+                title="Audio levels"
+              >
+                Audio
+              </button>
+
+              {audioMenuOpen && (
+                <div className="audio-popover" role="dialog" aria-label="Audio volume controls">
+                  <div className="audio-slider-row">
+                    <label htmlFor="ambient-vol">Ambient</label>
+                    <input
+                      id="ambient-vol"
+                      type="range"
+                      min="0"
+                      max="1"
+                      step="0.05"
+                      value={audioPrefs.ambientVolume}
+                      onChange={handleAmbientVolume}
+                    />
+                  </div>
+                  <div className="audio-slider-row">
+                    <label htmlFor="sfx-vol">Effects</label>
+                    <input
+                      id="sfx-vol"
+                      type="range"
+                      min="0"
+                      max="1"
+                      step="0.05"
+                      value={audioPrefs.sfxVolume}
+                      onChange={handleSfxVolume}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           <SlidersHorizontal size={13} aria-hidden="true" />
           <label htmlFor="quality-select" className="sr-only">
             Render Quality
@@ -300,6 +458,55 @@ export default function UniverseExperience({ onSwitchToRecruiter }) {
         onClose={handleClosePanel}
         onSelectProject={handleSelectProject}
       />
+
+      {/* Stage 2: Entry Options Overlay (before first Big Bang) */}
+      {isReady && introPhase === 'entry' && (
+        <div className="universe-entry-overlay" role="dialog" aria-label="Enter Anas Ahamed's Universe">
+          <div className="entry-card">
+            <div className="entry-singularity" aria-hidden="true" />
+            <p className="entry-kicker">INTERACTIVE 3D PORTFOLIO</p>
+            <h1>{PROFILE.name}</h1>
+            <p className="entry-subtitle">{PROFILE.title}</p>
+            <p className="entry-desc">
+              Explore a living cosmic architecture of AI systems, research projects, and engineering craft.
+            </p>
+            <div className="entry-actions">
+              <button
+                type="button"
+                className="entry-btn primary"
+                onClick={() => handleEnterUniverse(true)}
+              >
+                <Volume2 size={16} />
+                <span>Enter with sound</span>
+              </button>
+              <button
+                type="button"
+                className="entry-btn secondary"
+                onClick={() => handleEnterUniverse(false)}
+              >
+                <VolumeX size={16} />
+                <span>Enter silently</span>
+              </button>
+              <button
+                type="button"
+                className="entry-btn recruiter"
+                onClick={() => onSwitchToRecruiter(null)}
+              >
+                <Briefcase size={16} />
+                <span>Recruiter Mode</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Stage 2: Big Bang Cinematic Introduction */}
+      {isReady && introPhase === 'playing' && (
+        <BigBangIntro
+          reducedMotion={reducedMotion}
+          onComplete={() => setIntroPhase('universe')}
+        />
+      )}
 
       {/* Initial Loading Overlay (never blocks Recruiter Mode) */}
       {!isReady && (
