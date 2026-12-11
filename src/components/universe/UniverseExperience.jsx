@@ -27,7 +27,7 @@ function getInitialIntroPhase() {
   } catch {
     // Ignore storage errors
   }
-  return 'entry'
+  return 'playing'
 }
 
 export default function UniverseExperience({ onSwitchToRecruiter }) {
@@ -71,18 +71,13 @@ export default function UniverseExperience({ onSwitchToRecruiter }) {
     [selectedProjectId]
   )
 
-  const handleEnterUniverse = useCallback((withSound) => {
+  const handleIntroComplete = useCallback(() => {
     try {
       sessionStorage.setItem(INTRO_SESSION_KEY, '1')
     } catch {
       // Ignore
     }
-    soundEngine.init(!withSound)
-    setAudioPrefs(soundEngine.getPrefs())
-    setIntroPhase('playing')
-    if (withSound) {
-      soundEngine.playBigBang()
-    }
+    setIntroPhase('universe')
   }, [])
 
   const handleReplayIntro = useCallback(() => {
@@ -459,52 +454,11 @@ export default function UniverseExperience({ onSwitchToRecruiter }) {
         onSelectProject={handleSelectProject}
       />
 
-      {/* Stage 2: Entry Options Overlay (before first Big Bang) */}
-      {isReady && introPhase === 'entry' && (
-        <div className="universe-entry-overlay" role="dialog" aria-label="Enter Anas Ahamed's Universe">
-          <div className="entry-card">
-            <div className="entry-singularity" aria-hidden="true" />
-            <p className="entry-kicker">INTERACTIVE 3D PORTFOLIO</p>
-            <h1>{PROFILE.name}</h1>
-            <p className="entry-subtitle">{PROFILE.title}</p>
-            <p className="entry-desc">
-              Explore a living cosmic architecture of AI systems, research projects, and engineering craft.
-            </p>
-            <div className="entry-actions">
-              <button
-                type="button"
-                className="entry-btn primary"
-                onClick={() => handleEnterUniverse(true)}
-              >
-                <Volume2 size={16} />
-                <span>Enter with sound</span>
-              </button>
-              <button
-                type="button"
-                className="entry-btn secondary"
-                onClick={() => handleEnterUniverse(false)}
-              >
-                <VolumeX size={16} />
-                <span>Enter silently</span>
-              </button>
-              <button
-                type="button"
-                className="entry-btn recruiter"
-                onClick={() => onSwitchToRecruiter(null)}
-              >
-                <Briefcase size={16} />
-                <span>Recruiter Mode</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Stage 2: Big Bang Cinematic Introduction */}
       {isReady && introPhase === 'playing' && (
         <BigBangIntro
           reducedMotion={reducedMotion}
-          onComplete={() => setIntroPhase('universe')}
+          onComplete={handleIntroComplete}
         />
       )}
 
