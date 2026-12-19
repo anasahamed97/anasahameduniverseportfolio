@@ -58,9 +58,10 @@ export default function PostProcessing({ qualityTier, reducedMotion }) {
   const { gl, scene, camera, size } = useThree()
 
   const { composer, bloomPass, gradePass } = useMemo(() => {
+    const useMsaa = gl.capabilities.isWebGL2 && qualityTier === 'high'
     const rt = new THREE.WebGLRenderTarget(size.width, size.height, {
       type: THREE.HalfFloatType,
-      samples: qualityTier === 'high' ? 4 : 0,
+      samples: useMsaa ? 4 : 0,
     })
 
     const comp = new EffectComposer(gl, rt)

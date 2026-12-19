@@ -27,7 +27,8 @@ class CanvasErrorBoundary extends Component {
   static getDerivedStateFromError() {
     return { hasError: true }
   }
-  componentDidCatch() {
+  componentDidCatch(error, info) {
+    console.error('UniverseCanvas error:', error, info)
     if (this.props.onWebGLFailure) this.props.onWebGLFailure()
   }
   render() {
