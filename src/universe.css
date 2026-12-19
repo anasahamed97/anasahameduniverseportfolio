@@ -2381,3 +2381,102 @@ select {
     animation: none;
   }
 }
+
+
+/* ==================== GLASSMORPHISM (UNIVERSE & RECRUITER) ==================== */
+/* Universe Mode: Dark Frosted Cosmic Glass */
+.brand-button,
+.desktop-nav,
+.icon-btn,
+.hud-location-pill,
+.hud-quality-control,
+.universe-tooltip,
+.audio-popover,
+.universe-minimap {
+  background: rgba(10, 15, 28, 0.54);
+  backdrop-filter: blur(16px) saturate(145%);
+  -webkit-backdrop-filter: blur(16px) saturate(145%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.universe-panel {
+  background: rgba(8, 12, 24, 0.62);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+}
+
+.universe-panel .panel-card,
+.universe-panel .project-selector-item {
+  background: rgba(255, 255, 255, 0.04);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.universe-panel .panel-card.highlighted {
+  background: rgba(251, 191, 36, 0.08);
+  border-color: rgba(251, 191, 36, 0.38);
+}
+
+.recruiter-cta-btn {
+  background: rgba(56, 189, 248, 0.14);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  border: 1px solid rgba(125, 211, 252, 0.32);
+  box-shadow: 0 6px 20px rgba(2, 132, 199, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+/* Recruiter Mode: Light Frosted Glass over Soft Atmospheric Mesh */
+.recruiter-page {
+  background:
+    radial-gradient(circle at 12% 8%, rgba(56, 189, 248, 0.16) 0%, transparent 42%),
+    radial-gradient(circle at 88% 18%, rgba(20, 184, 166, 0.14) 0%, transparent 40%),
+    radial-gradient(circle at 50% 85%, rgba(99, 102, 241, 0.1) 0%, transparent 48%),
+    linear-gradient(180deg, #f4f8fc 0%, #eaf1f8 100%);
+}
+
+.recruiter-header {
+  background: rgba(255, 255, 255, 0.68);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.75);
+  box-shadow: 0 4px 24px rgba(15, 23, 42, 0.04);
+}
+
+.recruiter-snapshot-card,
+.recruiter-project-card,
+.recruiter-skill-card,
+.recruiter-journey-item,
+.recruiter-contact-box {
+  background: rgba(255, 255, 255, 0.64);
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.82);
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.recruiter-project-card {
+  border-top: 3px solid var(--card-accent, #0284c7);
+}
+
+.recruiter-project-card.flagship {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.76) 0%, rgba(224, 242, 254, 0.56) 100%);
+}
+
+.snapshot-metric,
+.snapshot-edu,
+.recruiter-filter-btn:not(.active) {
+  background: rgba(255, 255, 255, 0.55);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(203, 213, 225, 0.65);
+}
+
+.recruiter-contact-box {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.72) 0%, rgba(224, 242, 254, 0.58) 100%);
+  border: 1px solid rgba(186, 230, 253, 0.85);
+}
