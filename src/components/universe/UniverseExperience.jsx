@@ -34,7 +34,7 @@ function getInitialIntroPhase() {
   return 'playing'
 }
 
-export default function UniverseExperience({ onSwitchToRecruiter }) {
+export default function UniverseExperience({ onSwitchToRecruiter, onOpenCaseStudy }) {
   const isCompact = useIsCompactViewport()
   const reducedMotion = usePrefersReducedMotion()
 
@@ -117,8 +117,12 @@ export default function UniverseExperience({ onSwitchToRecruiter }) {
     setFocusTarget('overview')
     setMobileMenuOpen(false)
     setIntroPhase('playing')
-    if (!audioPrefs.muted && soundEngine.initialized) {
-      soundEngine.playBigBang()
+    if (!audioPrefs.muted) {
+      if (!soundEngine.initialized) {
+        soundEngine.init(false)
+        setAudioPrefs(soundEngine.getPrefs())
+      }
+      soundEngine.playBigBang(0)
     }
   }, [audioPrefs.muted])
 
@@ -585,6 +589,7 @@ export default function UniverseExperience({ onSwitchToRecruiter }) {
         onSelectMilestone={handleSelectMilestone}
         onClose={handleClosePanel}
         onSelectProject={handleSelectProject}
+        onOpenCaseStudy={onOpenCaseStudy}
       />
 
       {/* Stage 4: Ask the Universe Panel */}
@@ -602,10 +607,10 @@ export default function UniverseExperience({ onSwitchToRecruiter }) {
         <BigBangIntro
           reducedMotion={reducedMotion}
           soundEnabled={soundEngine.initialized && !audioPrefs.muted}
-          onEnableSound={() => {
+          onEnableSound={(elapsedSec = 0) => {
             soundEngine.init(false)
             setAudioPrefs(soundEngine.getPrefs())
-            soundEngine.playBigBang()
+            soundEngine.playBigBang(elapsedSec)
           }}
           onComplete={handleIntroComplete}
         />

@@ -16,7 +16,12 @@ import {
   SKILL_CATEGORIES,
 } from '../../data/portfolioData'
 
-export default function RecruiterMode({ webglAvailable, fallbackReason, onSwitchToUniverse }) {
+export default function RecruiterMode({
+  webglAvailable,
+  fallbackReason,
+  onSwitchToUniverse,
+  onOpenCaseStudy,
+}) {
   return (
     <div className="recruiter-page">
       <header className="recruiter-header">
@@ -147,6 +152,9 @@ export default function RecruiterMode({ webglAvailable, fallbackReason, onSwitch
                     )}
                   </div>
                   <h3>{project.name}</h3>
+                  {project.subtitle && (
+                    <p className="recruiter-project-subtitle">{project.subtitle}</p>
+                  )}
                   <p className="recruiter-project-desc">{project.shortDescription}</p>
                 </div>
 
@@ -160,7 +168,7 @@ export default function RecruiterMode({ webglAvailable, fallbackReason, onSwitch
                 </div>
 
                 <div className="chip-row">
-                  {project.technologies.map((tech) => (
+                  {(project.cardTags || project.technologies).map((tech) => (
                     <span key={tech} className="chip">
                       {tech}
                     </span>
@@ -168,6 +176,17 @@ export default function RecruiterMode({ webglAvailable, fallbackReason, onSwitch
                 </div>
 
                 <div className="recruiter-project-links">
+                  {project.demoUrl && (
+                    <a
+                      href={project.demoUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-ext-link"
+                    >
+                      Live Demo
+                      <ArrowUpRight size={14} />
+                    </a>
+                  )}
                   {project.githubUrl ? (
                     <a
                       href={project.githubUrl}
@@ -184,16 +203,15 @@ export default function RecruiterMode({ webglAvailable, fallbackReason, onSwitch
                       {project.pendingNote || 'Repository pending'}
                     </span>
                   )}
-                  {project.demoUrl && (
-                    <a
-                      href={project.demoUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-ext-link"
+                  {project.hasCaseStudyPage && onOpenCaseStudy && (
+                    <button
+                      type="button"
+                      className="inline-ext-link case-study-link-btn"
+                      onClick={() => onOpenCaseStudy(project.id)}
                     >
-                      Live Demo
+                      Explore Project
                       <ArrowUpRight size={14} />
-                    </a>
+                    </button>
                   )}
                 </div>
               </article>

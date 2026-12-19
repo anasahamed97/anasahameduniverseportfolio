@@ -419,6 +419,78 @@ export const PROJECTS = [
       geometryType: 'cyber-quiz',
     },
   },
+  {
+    id: 'billlive',
+    name: 'BillLive',
+    subtitle: 'Real-Time Hospital Billing Transparency',
+    tagline: 'No surprise at discharge.',
+    category: 'Healthcare Technology · Full-Stack Web Application',
+    shortDescription:
+      'A healthcare platform providing live, itemized hospital billing, patient queries, and procedure approvals through dedicated dashboards.',
+    problem:
+      'Hospitalized patients often face unexpected expenses at discharge due to limited billing visibility and fragmented communication between patients, hospital staff, and billing teams.',
+    whatIBuilt:
+      'A real-time hospital billing transparency and patient dispute resolution platform with dedicated Patient, Staff, Billing Desk, and Admin dashboards, integer-paise financial ledger, QR access, and Supabase Realtime synchronization.',
+    role: 'Full-Stack Developer',
+    technologies: [
+      'Next.js 15',
+      'React 19',
+      'TypeScript',
+      'Tailwind CSS 4',
+      'Supabase',
+      'PostgreSQL',
+      'Supabase Realtime',
+      'Supabase Auth',
+      'Framer Motion',
+      'Recharts',
+      'Lucide React',
+      'Zod',
+      'React Hook Form',
+      'Vercel',
+    ],
+    cardTags: ['Next.js', 'TypeScript', 'Supabase', 'PostgreSQL', 'Healthcare'],
+    implementedFeatures: [
+      'Live Billing Dashboard — Real-time itemized charges and bill summaries',
+      'Patient Portal — Personal bills, billing history, queries, and procedure approvals',
+      'Staff Dashboard — Assigned patients and departmental charge recording',
+      'Billing Desk — Bill review, deposits, refunds, corrections, and query resolution',
+      'Admin Dashboard — Department management, service pricing, staff accounts, and audit history',
+      'Procedure Estimates — Patient acknowledgment of costly procedures before billing',
+      'QR Access — Patient access through QR links and email verification',
+      'Financial Ledger — Integer-paise calculations and linked billing corrections',
+      'Realtime Synchronization — Live updates across dashboards using Supabase Realtime',
+    ],
+    experimentalFeatures: [],
+    plannedFeatures: [],
+    engineeringHighlights: [
+      'Real-time synchronization across hospital workflows',
+      'Accurate monetary calculations using integer paise',
+      'Append-only financial event history with linked corrections',
+      'Duplicate transaction prevention',
+      'Dedicated workflows for patients, staff, billing teams, and administrators',
+      'Automated tests for billing calculations and database behavior',
+    ],
+    status: 'Live on Vercel',
+    githubUrl: 'https://github.com/anasahamed97/BILLLIVE',
+    demoUrl: 'https://billlive.vercel.app/',
+    hasCaseStudyPage: true,
+    assets: [],
+    visual: {
+      palette: {
+        primary: '#0ea5e9',
+        secondary: '#14b8a6',
+        accent: '#0369a1',
+        glow: 'rgba(20, 184, 166, 0.45)',
+      },
+      label: 'Healthcare Blue & Teal · Live System',
+      orbitRadius: 17.8,
+      orbitSpeed: 0.032,
+      orbitInclination: -0.07,
+      orbitPhase: 2.35,
+      size: 0.56,
+      geometryType: 'billlive',
+    },
+  },
 ]
 
 export const SKILL_CATEGORIES = [
@@ -445,7 +517,7 @@ export const SKILL_CATEGORIES = [
   {
     id: 'databases',
     name: 'Databases',
-    items: ['PostgreSQL', 'Supabase', 'pgvector (HNSW)', 'Row Level Security (RLS)', 'MySQL'],
+    items: ['PostgreSQL', 'Supabase', 'Supabase Realtime', 'pgvector (HNSW)', 'Row Level Security (RLS)', 'MySQL'],
   },
   {
     id: 'cv',
@@ -455,7 +527,7 @@ export const SKILL_CATEGORIES = [
   {
     id: 'tools',
     name: 'Development Tools',
-    items: ['Git', 'GitHub', 'Vite', 'React', 'Next.js 14', 'Tailwind CSS', 'Leaflet.js', 'pytest', 'Docker'],
+    items: ['Git', 'GitHub', 'Vite', 'React', 'Next.js 15', 'Tailwind CSS', 'Recharts', 'Zod', 'Leaflet.js', 'pytest', 'Docker'],
   },
 ]
 
@@ -513,6 +585,8 @@ const SKILL_MATCH_ALIASES = {
   'row level security (rls)': ['rls', 'row level security'],
   'computer vision (crop leaf diagnosis — in development)': ['computer vision', 'leaf', 'cnn'],
   'next.js 14': ['next.js'],
+  'next.js 15': ['next.js 15', 'next.js'],
+  'supabase realtime': ['supabase realtime'],
   'tailwind css': ['tailwind'],
   'leaflet.js': ['leaflet'],
 }

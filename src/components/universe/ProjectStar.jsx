@@ -131,6 +131,7 @@ const STAR_PROFILES = {
   fithub: { noiseScale: 6.4, turbulence: 0.78, spikes: 6.0, spikeSharpness: 12.0, baseIntensity: 1.26 },
   noticeflow: { noiseScale: 4.8, turbulence: 0.44, spikes: 3.0, spikeSharpness: 9.0, baseIntensity: 1.2 },
   'cyber-quiz': { noiseScale: 7.2, turbulence: 0.85, spikes: 4.0, spikeSharpness: 20.0, baseIntensity: 1.28 },
+  billlive: { noiseScale: 4.1, turbulence: 0.42, spikes: 4.0, spikeSharpness: 12.0, baseIntensity: 1.24 },
 }
 
 export default function ProjectStar({

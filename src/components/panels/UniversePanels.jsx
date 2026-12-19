@@ -26,6 +26,7 @@ export default function UniversePanels({
   onSelectMilestone,
   onClose,
   onSelectProject,
+  onOpenCaseStudy,
 }) {
   const closeBtnRef = useRef(null)
 
@@ -40,7 +41,7 @@ export default function UniversePanels({
   const getTitle = () => {
     if (activePanel === 'blackhole') return 'Central Identity Hub'
     if (activePanel === 'project' && selectedProject) return selectedProject.name
-    if (activePanel === 'projects') return 'Project Stars (7)'
+    if (activePanel === 'projects') return `Project Stars (${PROJECTS.length})`
     if (activePanel === 'skills') return 'Technical Skills'
     if (activePanel === 'journey') return 'Engineering Journey'
     if (activePanel === 'contact') return 'Contact & Opportunities'
@@ -252,6 +253,17 @@ export default function UniversePanels({
                   Live Demo
                   <ArrowUpRight size={14} />
                 </a>
+              )}
+
+              {selectedProject.hasCaseStudyPage && onOpenCaseStudy && (
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={() => onOpenCaseStudy(selectedProject.id)}
+                >
+                  Explore Project Case Study
+                  <ArrowUpRight size={14} />
+                </button>
               )}
             </section>
           </div>

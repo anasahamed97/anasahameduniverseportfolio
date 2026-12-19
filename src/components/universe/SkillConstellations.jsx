@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { SKILL_CATEGORIES } from '../../data/portfolioData'
+import { PROJECTS, SKILL_CATEGORIES } from '../../data/portfolioData'
 
 const CATEGORY_COLORS = {
   languages: '#7dd3fc',
@@ -78,7 +78,7 @@ export default function SkillConstellations({
 
   // Dynamic connection lines from selected skill to matching project stars
   const beamGeos = useMemo(() => {
-    return Array.from({ length: 7 }, () => {
+    return Array.from({ length: PROJECTS.length }, () => {
       const geo = new THREE.BufferGeometry()
       geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3))
       const mat = new THREE.LineBasicMaterial({

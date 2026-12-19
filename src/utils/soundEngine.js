@@ -230,31 +230,38 @@ class SoundEngine {
   }
 
   // Big Bang: low-frequency build-up -> cinematic impact -> expanding atmospheric wave
-  playBigBang() {
-    if (!this.canPlayCue('bigbang', 2000)) return
+  playBigBang(elapsedSec = 0) {
+    if (!this.initialized || !this.ctx || this.prefs.muted) return
+    if (typeof document !== 'undefined' && document.hidden) return
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {})
+    }
     const ctx = this.ctx
     const now = ctx.currentTime
+    const remainingToImpact = Math.max(0.06, 3.8 - elapsedSec)
 
-    // 1. Low-frequency build-up (0s -> 3.8s)
-    const buildOsc = ctx.createOscillator()
-    const buildGain = ctx.createGain()
-    buildOsc.type = 'sine'
-    buildOsc.frequency.setValueAtTime(36, now)
-    buildOsc.frequency.exponentialRampToValueAtTime(135, now + 3.75)
-    buildGain.gain.setValueAtTime(0.001, now)
-    buildGain.gain.exponentialRampToValueAtTime(0.48, now + 3.6)
-    buildGain.gain.exponentialRampToValueAtTime(0.001, now + 3.95)
-    buildOsc.connect(buildGain)
-    buildGain.connect(this.sfxGain)
-    buildOsc.start(now)
-    buildOsc.stop(now + 4.0)
+    // 1. Low-frequency build-up if before impact
+    if (elapsedSec < 3.65) {
+      const buildOsc = ctx.createOscillator()
+      const buildGain = ctx.createGain()
+      buildOsc.type = 'sine'
+      buildOsc.frequency.setValueAtTime(36 + elapsedSec * 18, now)
+      buildOsc.frequency.exponentialRampToValueAtTime(140, now + remainingToImpact)
+      buildGain.gain.setValueAtTime(0.001, now)
+      buildGain.gain.exponentialRampToValueAtTime(0.55, now + Math.max(0.1, remainingToImpact - 0.12))
+      buildGain.gain.exponentialRampToValueAtTime(0.001, now + remainingToImpact + 0.18)
+      buildOsc.connect(buildGain)
+      buildGain.connect(this.sfxGain)
+      buildOsc.start(now)
+      buildOsc.stop(now + remainingToImpact + 0.22)
+    }
 
-    // 2. Cinematic impact at t = 3.8s
-    const impactTime = now + 3.8
+    // 2. Cinematic impact
+    const impactTime = now + (elapsedSec >= 3.8 ? 0.02 : remainingToImpact)
     const subOsc = ctx.createOscillator()
     const subGain = ctx.createGain()
     subOsc.type = 'triangle'
-    subOsc.frequency.setValueAtTime(108, impactTime)
+    subOsc.frequency.setValueAtTime(112, impactTime)
     subOsc.frequency.exponentialRampToValueAtTime(28, impactTime + 1.8)
     subGain.gain.setValueAtTime(0.001, impactTime)
     subGain.gain.linearRampToValueAtTime(0.95, impactTime + 0.035)
@@ -276,13 +283,13 @@ class SoundEngine {
 
     const filter = ctx.createBiquadFilter()
     filter.type = 'lowpass'
-    filter.frequency.setValueAtTime(160, impactTime)
-    filter.frequency.exponentialRampToValueAtTime(1800, impactTime + 0.32)
-    filter.frequency.exponentialRampToValueAtTime(190, impactTime + 3.3)
+    filter.frequency.setValueAtTime(180, impactTime)
+    filter.frequency.exponentialRampToValueAtTime(1900, impactTime + 0.3)
+    filter.frequency.exponentialRampToValueAtTime(200, impactTime + 3.3)
 
     const waveGain = ctx.createGain()
     waveGain.gain.setValueAtTime(0.001, impactTime)
-    waveGain.gain.linearRampToValueAtTime(0.58, impactTime + 0.06)
+    waveGain.gain.linearRampToValueAtTime(0.62, impactTime + 0.06)
     waveGain.gain.exponentialRampToValueAtTime(0.001, impactTime + 3.3)
 
     noise.connect(filter)

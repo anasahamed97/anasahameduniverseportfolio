@@ -18,6 +18,7 @@ function easeInOutCubic(t) {
 
 export default function BigBangIntro({ reducedMotion, soundEnabled, onEnableSound, onComplete }) {
   const canvasRef = useRef(null)
+  const startTimeRef = useRef(performance.now())
   const [phaseTextVisible, setPhaseTextVisible] = useState(false)
   const [overlayOpacity, setOverlayOpacity] = useState(1)
   const completedRef = useRef(false)
@@ -103,6 +104,7 @@ export default function BigBangIntro({ reducedMotion, soundEnabled, onEnableSoun
     })
 
     const startTime = performance.now()
+    startTimeRef.current = startTime
     let rafId = 0
     let textShown = false
 
@@ -243,7 +245,7 @@ export default function BigBangIntro({ reducedMotion, soundEnabled, onEnableSoun
           <button
             type="button"
             className="bigbang-skip-btn"
-            onClick={onEnableSound}
+            onClick={() => onEnableSound((performance.now() - startTimeRef.current) / 1000)}
             aria-label="Enable sound"
           >
             <Volume2 size={14} />
