@@ -123,6 +123,46 @@ const CORONA_FRAG = /* glsl */ `
   }
 `
 
+const PULSAR_BEAM_VERT = /* glsl */ `
+  varying vec2 vUv;
+  varying vec3 vNormal;
+  varying vec3 vViewDir;
+
+  void main() {
+    vUv = uv;
+    vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+    vNormal = normalize(normalMatrix * normal);
+    vViewDir = normalize(-mvPos.xyz);
+    gl_Position = projectionMatrix * mvPos;
+  }
+`
+
+const PULSAR_BEAM_FRAG = /* glsl */ `
+  uniform float uTime;
+  uniform vec3 uColor;
+  uniform float uIntensity;
+  varying vec2 vUv;
+  varying vec3 vNormal;
+  varying vec3 vViewDir;
+
+  void main() {
+    // Soft volumetric falloff at cone edges
+    float edgeSoftness = pow(abs(dot(normalize(vNormal), normalize(vViewDir))), 1.65);
+
+    // Bright near the magnetic pole (vUv.y = 0) and fading smoothly outward (vUv.y = 1)
+    float axialFade = pow(1.0 - vUv.y, 1.5) * smoothstep(0.0, 0.07, vUv.y);
+
+    // Outward relativistic energy pulse
+    float pulse = 0.8 + 0.2 * sin(vUv.y * 16.0 - uTime * 7.2);
+
+    vec3 coreWhite = vec3(0.94, 0.98, 1.0);
+    vec3 col = mix(uColor, coreWhite, pow(1.0 - vUv.y, 2.4) * 0.72);
+
+    float alpha = edgeSoftness * axialFade * pulse * uIntensity;
+    gl_FragColor = vec4(col * 1.35, clamp(alpha, 0.0, 0.92));
+  }
+`
+
 const STAR_PROFILES = {
   autoassist: { noiseScale: 4.4, turbulence: 0.55, spikes: 4.0, spikeSharpness: 14.0, baseIntensity: 1.38 },
   agriconnect: { noiseScale: 3.6, turbulence: 0.38, spikes: 6.0, spikeSharpness: 10.0, baseIntensity: 1.18 },
@@ -151,6 +191,7 @@ export default function ProjectStar({
   const starGroupRef = useRef()
   const coronaRef = useRef()
   const coreMeshRef = useRef()
+  const pulsarSpinRef = useRef()
   const orbitLineRef = useRef()
   const pointerDownRef = useRef(null)
   const angleRef = useRef(project.visual.orbitPhase)
@@ -167,6 +208,9 @@ export default function ProjectStar({
 
   const profile = STAR_PROFILES[geometryType] || STAR_PROFILES.autoassist
 
+  const isPulsar = geometryType === 'autoassist'
+  const beamLength = starSize * 6.8
+
   const {
     coreGeo,
     coreMat,
@@ -174,6 +218,8 @@ export default function ProjectStar({
     orbitLineMat,
     coronaGeo,
     coronaMat,
+    beamGeo,
+    beamMat,
     hitGeo,
     hitMat,
   } = useMemo(() => {
@@ -230,6 +276,25 @@ export default function ProjectStar({
       blending: THREE.AdditiveBlending,
     })
 
+    const bGeo = isPulsar
+      ? new THREE.CylinderGeometry(starSize * 0.76, starSize * 0.08, beamLength, 24, 1, true)
+      : null
+    const bMat = isPulsar
+      ? new THREE.ShaderMaterial({
+          vertexShader: PULSAR_BEAM_VERT,
+          fragmentShader: PULSAR_BEAM_FRAG,
+          uniforms: {
+            uTime: { value: 0 },
+            uColor: { value: primaryCol },
+            uIntensity: { value: 0.85 },
+          },
+          transparent: true,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+        })
+      : null
+
     const hGeo = new THREE.SphereGeometry(starSize * 2.15, 16, 16)
     const hMat = new THREE.MeshBasicMaterial({
       transparent: true,
@@ -244,6 +309,8 @@ export default function ProjectStar({
       orbitLineMat: oMat,
       coronaGeo: corGeo,
       coronaMat: corMat,
+      beamGeo: bGeo,
+      beamMat: bMat,
       hitGeo: hGeo,
       hitMat: hMat,
     }
@@ -251,6 +318,8 @@ export default function ProjectStar({
     orbitRadius,
     orbitInclination,
     starSize,
+    isPulsar,
+    beamLength,
     palette.primary,
     palette.secondary,
     profile.noiseScale,
@@ -270,10 +339,12 @@ export default function ProjectStar({
       orbitLineMat.dispose()
       coronaGeo.dispose()
       coronaMat.dispose()
+      if (beamGeo) beamGeo.dispose()
+      if (beamMat) beamMat.dispose()
       hitGeo.dispose()
       hitMat.dispose()
     }
-  }, [coreGeo, coreMat, orbitLineGeo, orbitLineMat, coronaGeo, coronaMat, hitGeo, hitMat])
+  }, [coreGeo, coreMat, orbitLineGeo, orbitLineMat, coronaGeo, coronaMat, beamGeo, beamMat, hitGeo, hitMat])
 
   useFrame((state, delta) => {
     const speedFactor = reducedMotion ? 0 : isSelected ? 0.12 : isHovered ? 0.25 : 1
@@ -345,7 +416,22 @@ export default function ProjectStar({
     }
 
     if (!reducedMotion && coreMeshRef.current) {
-      coreMeshRef.current.rotation.y += delta * 0.18
+      coreMeshRef.current.rotation.y += delta * (isPulsar ? 1.85 : 0.18)
+    }
+
+    if (isPulsar && beamMat) {
+      beamMat.uniforms.uTime.value = t
+      const targetBeam =
+        (isSelected ? 1.15 : isHovered ? 1.0 : 0.85) *
+        (hasActiveSkillFilter ? (isSkillHighlighted ? 1.35 : 0.3) : 1.0)
+      beamMat.uniforms.uIntensity.value = THREE.MathUtils.lerp(
+        beamMat.uniforms.uIntensity.value,
+        targetBeam,
+        Math.min(1, delta * 8)
+      )
+      if (!reducedMotion && pulsarSpinRef.current) {
+        pulsarSpinRef.current.rotation.y += delta * 1.85
+      }
     }
   })
 
@@ -393,6 +479,25 @@ export default function ProjectStar({
 
         {/* Animated noise star sphere */}
         <mesh ref={coreMeshRef} geometry={coreGeo} material={coreMat} />
+
+        {/* Twin relativistic pulsar beams on both poles (AutoAssist AI) */}
+        {isPulsar && beamGeo && beamMat && (
+          <group ref={pulsarSpinRef}>
+            <group rotation={[0.42, 0, 0.32]}>
+              <mesh
+                geometry={beamGeo}
+                material={beamMat}
+                position={[0, beamLength * 0.5 + starSize * 0.65, 0]}
+              />
+              <mesh
+                geometry={beamGeo}
+                material={beamMat}
+                position={[0, -(beamLength * 0.5 + starSize * 0.65), 0]}
+                rotation={[Math.PI, 0, 0]}
+              />
+            </group>
+          </group>
+        )}
 
         {/* Subtle local star light */}
         <pointLight

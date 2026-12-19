@@ -66,7 +66,7 @@ export const PROJECTS = [
         accent: '#1d4ed8',
         glow: 'rgba(56, 189, 248, 0.45)',
       },
-      label: 'Metallic Blue · Flagship Star',
+      label: 'Metallic Blue · Flagship Pulsar',
       orbitRadius: 7.2,
       orbitSpeed: 0.085,
       orbitInclination: 0.08,
